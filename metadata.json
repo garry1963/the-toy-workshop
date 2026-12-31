@@ -1,0 +1,6 @@
+{
+  "name": "The Toy Workshop: Mystery Screw Puzzle",
+  "description": "A tactile, tablet-optimised casual screw-removal puzzle game set in a warm wooden toy workshop. Unscrew colourful panels, sort screws into matching cases, and uncover 24 collectible mystery toys.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
