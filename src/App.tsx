@@ -53,8 +53,10 @@ const WORKSHOP_BACKDROP = '/src/assets/images/workshop_backdrop_1798735650194.jp
 interface FlyingEffect {
   id: string;
   screw: Screw;
-  toX: number;
-  toY: number;
+  fromX: number;
+  fromY: number;
+  dxPx: number;
+  dyPx: number;
 }
 
 function getYesterdayDateKey(): string {
@@ -436,40 +438,39 @@ export default function App() {
 
         const spinDelay =
           save.settings.animationSpeed === 'fast'
-            ? 85
+            ? 240
             : save.settings.animationSpeed === 'slow'
-            ? 210
-            : 135;
+            ? 660
+            : 440;
 
         window.setTimeout(() => {
           setUnscrewingId(null);
 
           const flyId = `fly-${Date.now()}-${screwId}`;
-          const toX = -10;
-          const toY =
+          const fromX = (screw.x / BOARD_WIDTH) * 100;
+          const fromY = (screw.y / BOARD_HEIGHT) * 100;
+          const targetYPct =
             outcome.result === 'removed-to-case'
               ? 18 + (outcome.targetSlotIndex || 0) * 18
               : 84;
+          const dxPx = -Math.round((fromX + 14) * 6.5);
+          const dyPx = Math.round((targetYPct - fromY) * 4.5);
 
           setFlyingScrews((prev) => [
             ...prev,
             {
               id: flyId,
               screw: outcome.screw || screw,
-              toX: (screw.x / BOARD_WIDTH) * 100,
-              toY: (screw.y / BOARD_HEIGHT) * 100,
+              fromX,
+              fromY,
+              dxPx,
+              dyPx,
             },
           ]);
 
-          window.requestAnimationFrame(() => {
-            setFlyingScrews((prev) =>
-              prev.map((f) => (f.id === flyId ? { ...f, toX, toY } : f))
-            );
-          });
-
           window.setTimeout(() => {
             setFlyingScrews((prev) => prev.filter((f) => f.id !== flyId));
-          }, 360);
+          }, 420);
 
           if (outcome.screw?.special === 'golden') {
             audioManager.playGoldenCoin();
@@ -485,6 +486,8 @@ export default function App() {
 
           if (outcome.state.lastReleasedPanelIds.length > 0) {
             window.setTimeout(() => audioManager.playPanelRelease(), 90);
+          } else if (outcome.state.lastSwungPanelIds.length > 0) {
+            window.setTimeout(() => audioManager.playPanelSwing(), 80);
           }
 
           const releasedCount = outcome.state.lastReleasedPanelIds.length;
@@ -544,6 +547,7 @@ export default function App() {
     if (!spendPowerUp('magnet')) return;
     audioManager.playCaseLand();
     if (next.lastReleasedPanelIds.length > 0) audioManager.playPanelRelease();
+    else if (next.lastSwungPanelIds.length > 0) audioManager.playPanelSwing();
     setGameState(next);
     if (next.status === 'won') {
       window.setTimeout(() => handleLevelWon(next), 380);
@@ -778,8 +782,8 @@ export default function App() {
             }}
           />
 
-          <div className="relative z-10 w-full h-full p-2 sm:p-3 lg:p-4 flex flex-row items-stretch gap-2.5 sm:gap-3 lg:gap-4 overflow-hidden">
-            <div className="w-[155px] sm:w-[186px] lg:w-[216px] shrink-0 h-full">
+          <div className="relative z-10 w-full h-full p-1 sm:p-2 flex flex-row items-stretch gap-1.5 sm:gap-2 overflow-hidden">
+            <div className="w-[126px] sm:w-[146px] lg:w-[162px] shrink-0 h-full">
               <ScrewCasesPanel
                 cases={gameState.cases}
                 activeCaseSlots={gameState.level.activeCaseSlots}
@@ -801,6 +805,7 @@ export default function App() {
                 state={gameState}
                 zoom={zoom}
                 showSymbols={save.settings.showSymbolsOnBoard}
+                glowingScrews={save.settings.glowingScrews}
                 animationSpeed={save.settings.animationSpeed}
                 blockedScrewId={blockedScrewId}
                 unscrewingId={unscrewingId}
@@ -834,7 +839,7 @@ export default function App() {
               )}
             </main>
 
-            <div className="w-[150px] sm:w-[178px] lg:w-[205px] shrink-0 h-full">
+            <div className="w-[116px] sm:w-[134px] lg:w-[148px] shrink-0 h-full">
               <ControlsPanel
                 levelNumber={gameState.level.number}
                 levelTitle={gameState.level.title}

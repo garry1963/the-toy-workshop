@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { HelpCircle, Music, RotateCcw, Smartphone, Volume2, X } from 'lucide-react';
+import { HelpCircle, Music, RotateCcw, Smartphone, Sparkles, Volume2, X } from 'lucide-react';
 import { AnimationSpeed, GameSettings } from '../game/types';
 
 interface SettingsModalProps {
@@ -130,15 +130,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </div>
 
-            {/* Haptics & Symbols */}
-            <div className="grid grid-cols-2 gap-3 pb-3 border-b border-[#d7b589]">
+            {/* Haptics, Symbols & Glowing Screws */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pb-3 border-b border-[#d7b589]">
               <button
                 type="button"
                 onClick={() => onUpdate({ ...settings, hapticsEnabled: !settings.hapticsEnabled })}
-                className="rounded-xl p-2.5 border-2 border-[#c79d6c] bg-[#fffaf0] flex items-center justify-between text-xs font-bold text-[#4a2c16]"
+                className="rounded-xl p-2.5 border-2 border-[#c79d6c] bg-[#fffaf0] flex items-center justify-between gap-1 text-xs font-bold text-[#4a2c16]"
               >
-                <span className="flex items-center gap-1.5">
-                  <Smartphone className="w-3.5 h-3.5" />
+                <span className="flex items-center gap-1 whitespace-nowrap">
+                  <Smartphone className="w-3.5 h-3.5 shrink-0" />
                   Haptics
                 </span>
                 <span className={settings.hapticsEnabled ? 'text-emerald-700' : 'text-[#9c7244]'}>
@@ -150,11 +150,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() =>
                   onUpdate({ ...settings, showSymbolsOnBoard: !settings.showSymbolsOnBoard })
                 }
-                className="rounded-xl p-2.5 border-2 border-[#c79d6c] bg-[#fffaf0] flex items-center justify-between text-xs font-bold text-[#4a2c16]"
+                className="rounded-xl p-2.5 border-2 border-[#c79d6c] bg-[#fffaf0] flex items-center justify-between gap-1 text-xs font-bold text-[#4a2c16]"
               >
-                <span>Symbols</span>
+                <span className="whitespace-nowrap">Symbols</span>
                 <span className={settings.showSymbolsOnBoard ? 'text-emerald-700' : 'text-[#9c7244]'}>
                   {settings.showSymbolsOnBoard ? 'On' : 'Off'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({ ...settings, glowingScrews: !settings.glowingScrews })
+                }
+                className="col-span-2 sm:col-span-1 rounded-xl p-2.5 border-2 border-[#c79d6c] bg-[#fffaf0] flex items-center justify-between gap-1 text-xs font-bold text-[#4a2c16]"
+              >
+                <span className="flex items-center gap-1 whitespace-nowrap">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  Glow
+                </span>
+                <span className={settings.glowingScrews ? 'text-emerald-700' : 'text-[#9c7244]'}>
+                  {settings.glowingScrews ? 'On' : 'Off'}
                 </span>
               </button>
             </div>

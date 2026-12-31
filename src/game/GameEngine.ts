@@ -11,7 +11,11 @@ import {
 
 function cloneSnapshot(state: GameState): UndoSnapshot {
   return {
-    panels: state.panels.map((p) => ({ ...p, screwIds: [...p.screwIds] })),
+    panels: state.panels.map((p) => ({
+      ...p,
+      screwIds: [...p.screwIds],
+      holeLocalCoords: p.holeLocalCoords ? { ...p.holeLocalCoords } : undefined,
+    })),
     screws: state.screws.map((s) => ({ ...s, blockedByPanelIds: [...s.blockedByPanelIds] })),
     cases: state.cases.map((c) => ({ ...c })),
     storage: state.storage.map((s) => ({ ...s })),
@@ -23,12 +27,106 @@ function cloneSnapshot(state: GameState): UndoSnapshot {
   };
 }
 
+function toPanelLocal(
+  px: number,
+  py: number,
+  cx: number,
+  cy: number,
+  rotationDeg: number
+): { lx: number; ly: number } {
+  const dx = px - cx;
+  const dy = py - cy;
+  const rad = (-rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return {
+    lx: dx * cos - dy * sin,
+    ly: dx * sin + dy * cos,
+  };
+}
+
+/**
+ * After screws are removed:
+ * - Releases panels with 0 remaining screws.
+ * - Swings panels with exactly 1 remaining screw downward around that screw's fixed axis
+ *   so gravity hangs the panel beneath its pivot pin and dynamically uncovers panels underneath.
+ */
+function updatePanelsAfterScrewRemoval(
+  panels: Panel[],
+  nextScrews: Screw[],
+  now: number
+): { nextPanels: Panel[]; releasedPanelIds: string[]; swungPanelIds: string[] } {
+  const releasedPanelIds: string[] = [];
+  const swungPanelIds: string[] = [];
+
+  const nextPanels = panels.map((p) => {
+    if (p.released) return p;
+
+    const remaining = p.screwIds
+      .map((sid) => nextScrews.find((item) => item.id === sid))
+      .filter((sc): sc is Screw => Boolean(sc && !sc.removed));
+
+    if (remaining.length === 0) {
+      releasedPanelIds.push(p.id);
+      return { ...p, released: true, releasedAt: now };
+    }
+
+    if (remaining.length === 1 && p.pivotScrewId !== remaining[0].id) {
+      const pivot = remaining[0];
+      const vx = p.x - pivot.x;
+      const vy = p.y - pivot.y;
+      const dist = Math.hypot(vx, vy);
+
+      if (dist >= 14) {
+        const curAngle = Math.atan2(vy, vx);
+        let delta = Math.PI / 2 - curAngle; // straight down (+Y)
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        const deltaDeg = (delta * 180) / Math.PI;
+
+        if (Math.abs(deltaDeg) >= 5) {
+          const cos = Math.cos(delta);
+          const sin = Math.sin(delta);
+          const newX = pivot.x + vx * cos - vy * sin;
+          const newY = pivot.y + vx * sin + vy * cos;
+          swungPanelIds.push(p.id);
+          return {
+            ...p,
+            x: Math.round(newX * 100) / 100,
+            y: Math.round(newY * 100) / 100,
+            rotation: Math.round((p.rotation + deltaDeg) * 100) / 100,
+            pivotScrewId: pivot.id,
+            swingDeltaDeg: Math.round(deltaDeg * 100) / 100,
+            swingSeq: (p.swingSeq || 0) + 1,
+          };
+        }
+      }
+
+      return { ...p, pivotScrewId: pivot.id, swingDeltaDeg: 0 };
+    }
+
+    return p;
+  });
+
+  return { nextPanels, releasedPanelIds, swungPanelIds };
+}
+
 export function initLevelState(level: LevelDefinition, isToyAlreadyUnlocked: boolean): GameState {
-  const panels: Panel[] = level.panels.map((p) => ({
-    ...p,
-    screwIds: [...p.screwIds],
-    released: false,
-  }));
+  const panels: Panel[] = level.panels.map((p) => {
+    const holeLocalCoords: Record<string, { lx: number; ly: number }> = {};
+    for (const sid of p.screwIds) {
+      const sc = level.screws.find((item) => item.id === sid);
+      if (sc) {
+        holeLocalCoords[sid] = toPanelLocal(sc.x, sc.y, p.x, p.y, p.rotation);
+      }
+    }
+    return {
+      ...p,
+      screwIds: [...p.screwIds],
+      released: false,
+      holeLocalCoords,
+    };
+  });
 
   const rawScrews: Screw[] = level.screws.map((s) => ({
     ...s,
@@ -69,6 +167,7 @@ export function initLevelState(level: LevelDefinition, isToyAlreadyUnlocked: boo
     undoStack: [],
     lastActionId: 0,
     lastReleasedPanelIds: [],
+    lastSwungPanelIds: [],
     lastTransferredIds: [],
     lastCompletedCaseIds: [],
     lastMessage: null,
@@ -240,6 +339,7 @@ export function tapScrew(current: GameState, screwId: string): TapOutcome {
         undoStack: [...current.undoStack.slice(-24), snapshot],
         lastActionId: current.lastActionId + 1,
         lastReleasedPanelIds: [],
+        lastSwungPanelIds: [],
         lastTransferredIds: [],
         lastCompletedCaseIds: [],
         lastMessage: msg,
@@ -291,20 +391,12 @@ export function tapScrew(current: GameState, screwId: string): TapOutcome {
     s.id === screwId ? { ...s, removed: true, revealed: true, accessible: false } : s
   );
 
-  // Release any panels whose attached screws are ALL removed
-  const releasedPanelIds: string[] = [];
-  const nextPanels = current.panels.map((p) => {
-    if (p.released) return p;
-    const stillHeld = p.screwIds.some((sid) => {
-      const sc = nextScrews.find((item) => item.id === sid);
-      return sc && !sc.removed;
-    });
-    if (!stillHeld) {
-      releasedPanelIds.push(p.id);
-      return { ...p, released: true, releasedAt: now };
-    }
-    return p;
-  });
+  // Release panels with 0 screws and swing panels with 1 screw downward on their remaining screw axis
+  const { nextPanels, releasedPanelIds, swungPanelIds } = updatePanelsAfterScrewRemoval(
+    current.panels,
+    nextScrews,
+    now
+  );
 
   // Update challenge sequence pointer
   let nextChallengeOrder = current.nextChallengeOrder;
@@ -365,6 +457,8 @@ export function tapScrew(current: GameState, screwId: string): TapOutcome {
     message = '+15 bonus coins!';
   } else if (releasedPanelIds.length > 0 && status === 'playing') {
     message = releasedPanelIds.length > 1 ? 'Panels cleared!' : 'Panel released!';
+  } else if (swungPanelIds.length > 0 && status === 'playing') {
+    message = 'Panel swung free!';
   } else if (resolved.transferredIds.length > 0 && status === 'playing') {
     message = 'Stored screw matched a case!';
   }
@@ -386,6 +480,7 @@ export function tapScrew(current: GameState, screwId: string): TapOutcome {
       undoStack: [...current.undoStack.slice(-24), snapshot],
       lastActionId: current.lastActionId + 1,
       lastReleasedPanelIds: releasedPanelIds,
+      lastSwungPanelIds: swungPanelIds,
       lastTransferredIds: resolved.transferredIds,
       lastCompletedCaseIds: resolved.completedCaseIds,
       lastMessage: message,
@@ -420,6 +515,7 @@ export function applyUndo(current: GameState): GameState | null {
     undoStack: rest,
     lastActionId: current.lastActionId + 1,
     lastReleasedPanelIds: [],
+    lastSwungPanelIds: [],
     lastTransferredIds: [],
     lastCompletedCaseIds: [],
     lastMessage: 'Last move undone.',
@@ -510,21 +606,14 @@ export function applyMagnet(current: GameState): GameState | null {
 
   if (transferredIds.length === 0) return null;
 
-  // Release any panels cleared by magnet
+  // Release cleared panels and swing 1-screw panels down on their remaining screw
   const now = Date.now();
-  const releasedPanelIds: string[] = [];
-  panels = panels.map((p) => {
-    if (p.released) return p;
-    const stillHeld = p.screwIds.some((sid) => {
-      const sc = screws.find((item) => item.id === sid);
-      return sc && !sc.removed;
-    });
-    if (!stillHeld) {
-      releasedPanelIds.push(p.id);
-      return { ...p, released: true, releasedAt: now };
-    }
-    return p;
-  });
+  const { nextPanels, releasedPanelIds, swungPanelIds } = updatePanelsAfterScrewRemoval(
+    panels,
+    screws,
+    now
+  );
+  panels = nextPanels;
 
   screws = recalculateScrewAccessibility(screws, panels, current.nextChallengeOrder);
   const resolved = resolveCasesAndStorage(cases, storage, now);
@@ -546,6 +635,7 @@ export function applyMagnet(current: GameState): GameState | null {
     undoStack: [...current.undoStack.slice(-24), snapshot],
     lastActionId: current.lastActionId + 1,
     lastReleasedPanelIds: releasedPanelIds,
+    lastSwungPanelIds: swungPanelIds,
     lastTransferredIds: [...transferredIds, ...resolved.transferredIds],
     lastCompletedCaseIds: resolved.completedCaseIds,
     lastMessage: 'Magnet pulled a matching screw!',

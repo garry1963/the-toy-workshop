@@ -131,147 +131,307 @@ function buildBalancedCases(
   return combined;
 }
 
+/**
+ * Computes exact structural screw anchor points in a panel's local coordinate space
+ * so every shape has realistic screws seated cleanly on its corners/vertices/ends.
+ */
+function anchorScrewsForShape(
+  shape: PanelShape,
+  w: number,
+  h: number,
+  desiredCount?: number
+): [number, number][] {
+  const hw = w / 2;
+  const hh = h / 2;
+
+  switch (shape) {
+    case 'rounded': {
+      // Every square or rectangular panel gets screws seated cleanly in all 4 corners
+      const ix = Math.max(38, Math.min(54, w * 0.175));
+      const iy = Math.max(38, Math.min(54, h * 0.175));
+      return [
+        [Math.round(-hw + ix), Math.round(-hh + iy)],
+        [Math.round(hw - ix), Math.round(-hh + iy)],
+        [Math.round(-hw + ix), Math.round(hh - iy)],
+        [Math.round(hw - ix), Math.round(hh - iy)],
+      ];
+    }
+
+    case 'plank': {
+      const horizontal = w >= h;
+      const longSpan = horizontal ? w : h;
+      const inset = Math.max(44, Math.min(62, longSpan * 0.11));
+      const offset = Math.round(longSpan / 2 - inset);
+      if (desiredCount === 3 && longSpan >= 520) {
+        return horizontal
+          ? [[-offset, 0], [0, 0], [offset, 0]]
+          : [[0, -offset], [0, 0], [0, offset]];
+      }
+      return horizontal ? [[-offset, 0], [offset, 0]] : [[0, -offset], [0, offset]];
+    }
+
+    case 'triangle': {
+      // Near all 3 vertices inset safely inside the wood triangle
+      return [
+        [0, Math.round(-hh + Math.min(92, h * 0.29))],
+        [Math.round(-hw + Math.min(92, w * 0.25)), Math.round(hh - Math.min(48, h * 0.17))],
+        [Math.round(hw - Math.min(92, w * 0.25)), Math.round(hh - Math.min(48, h * 0.17))],
+      ];
+    }
+
+    case 'lshape': {
+      // Centered cleanly inside the vertical left arm corners and bottom-right foot
+      const armX = Math.round(-hw * 0.54);
+      const footY = Math.round(hh * 0.52);
+      const topY = Math.round(-hh + Math.min(52, h * 0.16));
+      const botY = Math.round(hh - Math.min(52, h * 0.16));
+      const rightX = Math.round(hw - Math.min(58, w * 0.17));
+      return [
+        [armX, topY],
+        [armX, botY],
+        [rightX, footY],
+      ];
+    }
+
+    case 'arch': {
+      // Bottom-left corner, bottom-right corner, and top apex of the arch
+      const ix = Math.max(46, Math.min(64, w * 0.17));
+      const botY = Math.round(hh - Math.max(44, Math.min(58, h * 0.15)));
+      const apexY = Math.round(-hh + Math.max(54, Math.min(72, h * 0.19)));
+      return [
+        [Math.round(-hw + ix), botY],
+        [Math.round(hw - ix), botY],
+        [0, apexY],
+      ];
+    }
+
+    case 'hex': {
+      if (w >= 230 && desiredCount === 4) {
+        const dx = Math.round(hw * 0.42);
+        const dy = Math.round(hh * 0.52);
+        return [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]];
+      }
+      const dx = Math.round(hw * 0.5);
+      return [[-dx, 0], [dx, 0]];
+    }
+
+    case 'circle': {
+      const rx = Math.round(hw * 0.62);
+      const ry = Math.round(hh * 0.62);
+      if (desiredCount === 4 || Math.min(w, h) >= 340) {
+        return [[0, -ry], [rx, 0], [0, ry], [-rx, 0]];
+      }
+      if (desiredCount === 3) {
+        return [
+          [0, -ry],
+          [Math.round(rx * 0.86), Math.round(ry * 0.5)],
+          [Math.round(-rx * 0.86), Math.round(ry * 0.5)],
+        ];
+      }
+      const dx = Math.round(hw * 0.48);
+      return [[-dx, 0], [dx, 0]];
+    }
+  }
+}
+
+function makePanel(
+  shape: PanelShape,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rot: number,
+  layer: number,
+  colorIdx: number,
+  desiredCount?: number
+): PanelBlueprint {
+  return {
+    shape,
+    x: Math.round(x),
+    y: Math.round(y),
+    w: Math.round(w),
+    h: Math.round(h),
+    rot,
+    layer,
+    colorIdx,
+    screwOffsets: anchorScrewsForShape(shape, w, h, desiredCount),
+  };
+}
+
 function getLayoutBlueprints(levelNum: number, rng: () => number): PanelBlueprint[] {
   const cx = BOARD_WIDTH / 2;
   const cy = BOARD_HEIGHT / 2;
 
-  // Handcrafted early tutorial layouts (Levels 1–6)
+  // Handcrafted large tutorial layouts (Levels 1–5) — richer multi-layer stacks right from the start
   if (levelNum === 1) {
     return [
-      { shape: 'rounded', x: cx - 125, y: cy - 10, w: 210, h: 300, rot: -4, layer: 1, screwOffsets: [[0, -105], [0, 105]], colorIdx: 1 },
-      { shape: 'rounded', x: cx + 125, y: cy + 10, w: 210, h: 300, rot: 4, layer: 1, screwOffsets: [[0, -105], [0, 105]], colorIdx: 2 },
-      { shape: 'plank', x: cx, y: cy, w: 420, h: 108, rot: 0, layer: 2, screwOffsets: [[-155, 0], [155, 0]], colorIdx: 0 },
+      makePanel('rounded', cx - 210, cy - 10, 310, 440, -3, 1, 1),
+      makePanel('rounded', cx + 210, cy - 10, 310, 440, 3, 1, 2),
+      makePanel('plank', cx, cy - 148, 700, 108, -2, 2, 3, 2),
+      makePanel('plank', cx, cy + 132, 700, 108, 2, 2, 0, 2),
+      makePanel('hex', cx, cy, 240, 190, 0, 3, 4, 2),
     ];
   }
 
   if (levelNum === 2) {
     return [
-      { shape: 'arch', x: cx, y: cy - 20, w: 300, h: 280, rot: 0, layer: 1, screwOffsets: [[-95, 85], [95, 85], [0, -70]], colorIdx: 3 },
-      { shape: 'plank', x: cx - 115, y: cy + 25, w: 120, h: 310, rot: -8, layer: 2, screwOffsets: [[0, -110], [0, 110]], colorIdx: 1 },
-      { shape: 'plank', x: cx + 115, y: cy + 25, w: 120, h: 310, rot: 8, layer: 2, screwOffsets: [[0, -110], [0, 110]], colorIdx: 0 },
-      { shape: 'circle', x: cx, y: cy - 72, w: 148, h: 148, rot: 0, layer: 3, screwOffsets: [[-36, 0], [36, 0]], colorIdx: 2 },
+      makePanel('arch', cx, cy - 12, 510, 480, 0, 1, 3),
+      makePanel('rounded', cx - 255, cy + 40, 220, 290, -5, 1, 5),
+      makePanel('rounded', cx + 255, cy + 40, 220, 290, 5, 1, 6),
+      makePanel('plank', cx - 190, cy + 28, 128, 490, -7, 2, 1, 2),
+      makePanel('plank', cx + 190, cy + 28, 128, 490, 7, 2, 0, 2),
+      makePanel('circle', cx, cy - 120, 210, 210, 0, 3, 2, 2),
     ];
   }
 
   if (levelNum === 3) {
     return [
-      { shape: 'rounded', x: cx, y: cy, w: 340, h: 340, rot: 0, layer: 1, screwOffsets: [[-120, -120], [120, -120], [-120, 120], [120, 120]], colorIdx: 4 },
-      { shape: 'plank', x: cx, y: cy - 110, w: 440, h: 98, rot: -3, layer: 2, screwOffsets: [[-160, 0], [0, 0], [160, 0]], colorIdx: 0 },
-      { shape: 'plank', x: cx, y: cy + 110, w: 440, h: 98, rot: 3, layer: 2, screwOffsets: [[-160, 0], [160, 0]], colorIdx: 1 },
-      { shape: 'hex', x: cx, y: cy, w: 185, h: 160, rot: 0, layer: 3, screwOffsets: [[-52, 0], [52, 0]], colorIdx: 3 },
+      makePanel('rounded', cx - 180, cy, 340, 470, 0, 1, 4),
+      makePanel('rounded', cx + 180, cy, 340, 470, 0, 1, 7),
+      makePanel('plank', cx, cy - 150, 720, 108, -3, 2, 0, 3),
+      makePanel('plank', cx, cy + 150, 720, 108, 3, 2, 1, 2),
+      makePanel('plank', cx - 235, cy, 108, 440, 2, 3, 5, 2),
+      makePanel('plank', cx + 235, cy, 108, 440, -2, 3, 6, 2),
+      makePanel('hex', cx, cy, 240, 195, 0, 4, 3, 2),
     ];
   }
 
   if (levelNum === 4) {
     return [
-      { shape: 'lshape', x: cx - 105, y: cy - 10, w: 250, h: 290, rot: 0, layer: 1, screwOffsets: [[-75, -90], [-75, 90], [65, 85]], colorIdx: 2 },
-      { shape: 'lshape', x: cx + 105, y: cy + 10, w: 250, h: 290, rot: 180, layer: 1, screwOffsets: [[-75, -90], [-75, 90], [65, 85]], colorIdx: 5 },
-      { shape: 'plank', x: cx, y: cy, w: 480, h: 94, rot: -20, layer: 2, screwOffsets: [[-185, 0], [0, 0], [185, 0]], colorIdx: 0 },
-      { shape: 'plank', x: cx, y: cy, w: 440, h: 92, rot: 20, layer: 3, screwOffsets: [[-165, 0], [165, 0]], colorIdx: 3 },
+      makePanel('lshape', cx - 195, cy - 28, 370, 420, 0, 1, 2),
+      makePanel('lshape', cx + 195, cy + 28, 370, 420, 180, 1, 5),
+      makePanel('circle', cx + 190, cy - 140, 240, 240, 0, 1, 7, 2),
+      makePanel('circle', cx - 190, cy + 140, 240, 240, 0, 1, 4, 2),
+      makePanel('plank', cx, cy - 10, 750, 106, -18, 2, 0, 3),
+      makePanel('plank', cx, cy + 10, 710, 106, 18, 3, 3, 2),
+      makePanel('hex', cx, cy, 220, 180, 0, 4, 6, 2),
     ];
   }
 
   if (levelNum === 5) {
     return [
-      { shape: 'circle', x: cx - 125, y: cy - 60, w: 210, h: 210, rot: 0, layer: 1, screwOffsets: [[-60, 0], [60, 0], [0, -60]], colorIdx: 1 },
-      { shape: 'circle', x: cx + 125, y: cy + 60, w: 210, h: 210, rot: 0, layer: 1, screwOffsets: [[-60, 0], [60, 0], [0, 60]], colorIdx: 4 },
-      { shape: 'triangle', x: cx, y: cy, w: 290, h: 265, rot: 0, layer: 2, screwOffsets: [[0, -62], [-80, 82], [80, 82]], colorIdx: 3 },
-      { shape: 'plank', x: cx, y: cy + 12, w: 440, h: 86, rot: 0, layer: 3, screwOffsets: [[-165, 0], [0, 0], [165, 0]], colorIdx: 0 },
+      makePanel('circle', cx - 210, cy - 90, 295, 295, 0, 1, 1, 3),
+      makePanel('circle', cx + 210, cy + 90, 295, 295, 0, 1, 4, 3),
+      makePanel('rounded', cx + 210, cy - 115, 265, 230, 4, 1, 2),
+      makePanel('rounded', cx - 210, cy + 115, 265, 230, -4, 1, 6),
+      makePanel('triangle', cx, cy - 14, 430, 390, 0, 2, 3),
+      makePanel('plank', cx, cy - 125, 720, 96, 3, 3, 5, 2),
+      makePanel('plank', cx, cy + 115, 720, 96, -3, 3, 0, 3),
+      makePanel('hex', cx, cy, 210, 175, 0, 4, 7, 2),
     ];
   }
 
-  // Diverse curated archetypes for levels 6–60 & endless
+  // Diverse bold curated archetypes for levels 6–60 & endless (8–9 base pieces each)
   const archetype = (levelNum - 1) % 8;
-  const complexity = Math.min(4, Math.floor((levelNum - 1) / 14)); // 0..4
   const jitter = () => (rng() - 0.5) * 26;
-  const angle = () => Math.round((rng() - 0.5) * 18);
+  const angle = () => Math.round((rng() - 0.5) * 14);
 
   const panels: PanelBlueprint[] = [];
 
   switch (archetype) {
     case 0: {
-      // Crisscross Lattice
+      // Big 4-Square Lattice + crossbeams + corner braces
       panels.push(
-        { shape: 'rounded', x: cx - 135, y: cy - 95, w: 220, h: 205, rot: angle(), layer: 1, screwOffsets: [[-68, -58], [68, 58]], colorIdx: 8 },
-        { shape: 'rounded', x: cx + 135, y: cy - 95, w: 220, h: 205, rot: angle(), layer: 1, screwOffsets: [[-68, 58], [68, -58]], colorIdx: 9 },
-        { shape: 'rounded', x: cx - 135, y: cy + 95, w: 220, h: 205, rot: angle(), layer: 1, screwOffsets: [[-68, 58], [68, -58]], colorIdx: 2 },
-        { shape: 'rounded', x: cx + 135, y: cy + 95, w: 220, h: 205, rot: angle(), layer: 1, screwOffsets: [[-68, -58], [68, 58]], colorIdx: 5 },
-        { shape: 'plank', x: cx, y: cy - 85 + jitter() * 0.4, w: 480, h: 86, rot: -5, layer: 2, screwOffsets: [[-185, 0], [0, 0], [185, 0]], colorIdx: 0 },
-        { shape: 'plank', x: cx, y: cy + 85 + jitter() * 0.4, w: 480, h: 86, rot: 5, layer: 2, screwOffsets: [[-185, 0], [0, 0], [185, 0]], colorIdx: 1 },
-        { shape: 'hex', x: cx, y: cy, w: 175, h: 155, rot: 0, layer: 3, screwOffsets: [[-48, 0], [48, 0]], colorIdx: 3 }
+        makePanel('rounded', cx - 215, cy - 148, 300, 260, angle() * 0.5, 1, 8),
+        makePanel('rounded', cx + 215, cy - 148, 300, 260, angle() * 0.5, 1, 9),
+        makePanel('rounded', cx - 215, cy + 148, 300, 260, angle() * 0.5, 1, 2),
+        makePanel('rounded', cx + 215, cy + 148, 300, 260, angle() * 0.5, 1, 5),
+        makePanel('plank', cx, cy - 115 + jitter() * 0.25, 740, 100, -4, 2, 0, 3),
+        makePanel('plank', cx, cy + 115 + jitter() * 0.25, 740, 100, 4, 2, 1, 3),
+        makePanel('plank', cx - 220, cy, 104, 460, 0, 3, 6, 2),
+        makePanel('plank', cx + 220, cy, 104, 460, 0, 3, 7, 2),
+        makePanel('hex', cx, cy, 230, 190, 0, 4, 3, 2)
       );
       break;
     }
 
     case 1: {
-      // Toy Castle Tower
+      // Grand Toy Castle Tower with flanking keeps
       panels.push(
-        { shape: 'arch', x: cx, y: cy - 10, w: 360, h: 360, rot: 0, layer: 1, screwOffsets: [[-120, 115], [120, 115], [0, -110]], colorIdx: 4 },
-        { shape: 'plank', x: cx - 170, y: cy, w: 102, h: 350, rot: -4, layer: 2, screwOffsets: [[0, -125], [0, 0], [0, 125]], colorIdx: 1 },
-        { shape: 'plank', x: cx + 170, y: cy, w: 102, h: 350, rot: 4, layer: 2, screwOffsets: [[0, -125], [0, 0], [0, 125]], colorIdx: 7 },
-        { shape: 'triangle', x: cx, y: cy - 115, w: 260, h: 155, rot: 0, layer: 3, screwOffsets: [[0, -24], [-78, 42], [78, 42]], colorIdx: 0 },
-        { shape: 'plank', x: cx, y: cy + 100, w: 430, h: 88, rot: 0, layer: 3, screwOffsets: [[-155, 0], [155, 0]], colorIdx: 3 }
+        makePanel('arch', cx, cy + 20, 520, 500, 0, 1, 4),
+        makePanel('rounded', cx - 260, cy + 95, 220, 270, -4, 1, 6),
+        makePanel('rounded', cx + 260, cy + 95, 220, 270, 4, 1, 8),
+        makePanel('plank', cx - 245, cy + 5, 118, 480, -3, 2, 1, 3),
+        makePanel('plank', cx + 245, cy + 5, 118, 480, 3, 2, 7, 3),
+        makePanel('triangle', cx, cy - 165, 420, 235, 0, 3, 0),
+        makePanel('plank', cx, cy + 145, 710, 100, 0, 3, 3, 2),
+        makePanel('circle', cx, cy + 5, 220, 220, 0, 4, 2, 2)
       );
       break;
     }
 
     case 2: {
-      // Diagonal Starburst
+      // Bold Diagonal Starburst + Corner Medallions
       panels.push(
-        { shape: 'circle', x: cx, y: cy, w: 320, h: 320, rot: 0, layer: 1, screwOffsets: [[-105, 0], [105, 0], [0, -105], [0, 105]], colorIdx: 9 },
-        { shape: 'plank', x: cx, y: cy, w: 510, h: 90, rot: 28, layer: 2, screwOffsets: [[-195, 0], [195, 0]], colorIdx: 5 },
-        { shape: 'plank', x: cx, y: cy, w: 510, h: 90, rot: -28, layer: 2, screwOffsets: [[-195, 0], [195, 0]], colorIdx: 6 },
-        { shape: 'plank', x: cx, y: cy - 125, w: 350, h: 80, rot: 0, layer: 3, screwOffsets: [[-125, 0], [125, 0]], colorIdx: 1 },
-        { shape: 'plank', x: cx, y: cy + 125, w: 350, h: 80, rot: 0, layer: 3, screwOffsets: [[-125, 0], [125, 0]], colorIdx: 2 },
-        { shape: 'circle', x: cx, y: cy, w: 138, h: 138, rot: 0, layer: 4, screwOffsets: [[-30, 0], [30, 0]], colorIdx: 3 }
+        makePanel('circle', cx, cy, 480, 480, 0, 1, 9, 4),
+        makePanel('rounded', cx - 235, cy - 140, 240, 210, -8, 1, 4),
+        makePanel('rounded', cx + 235, cy + 140, 240, 210, -8, 1, 7),
+        makePanel('plank', cx, cy, 760, 104, 24, 2, 5, 2),
+        makePanel('plank', cx, cy, 760, 104, -24, 2, 6, 2),
+        makePanel('plank', cx, cy - 180, 560, 96, 0, 3, 1, 2),
+        makePanel('plank', cx, cy + 180, 560, 96, 0, 3, 2, 2),
+        makePanel('circle', cx, cy, 195, 195, 0, 4, 3, 2)
       );
       break;
     }
 
     case 3: {
-      // Twin L-Brackets & Bridge
+      // Twin L-Brackets & Layered Cross Lattice
       panels.push(
-        { shape: 'lshape', x: cx - 140, y: cy - 35, w: 265, h: 295, rot: 0, layer: 1, screwOffsets: [[-78, -96], [-78, 86], [76, 86]], colorIdx: 1 },
-        { shape: 'lshape', x: cx + 140, y: cy + 35, w: 265, h: 295, rot: 180, layer: 1, screwOffsets: [[-78, -96], [-78, 86], [76, 86]], colorIdx: 6 },
-        { shape: 'rounded', x: cx, y: cy, w: 230, h: 250, rot: angle(), layer: 2, screwOffsets: [[-72, -82], [72, 82]], colorIdx: 4 },
-        { shape: 'plank', x: cx, y: cy - 68, w: 460, h: 82, rot: -10, layer: 3, screwOffsets: [[-170, 0], [170, 0]], colorIdx: 0 },
-        { shape: 'plank', x: cx, y: cy + 78, w: 460, h: 82, rot: 10, layer: 3, screwOffsets: [[-170, 0], [170, 0]], colorIdx: 2 }
+        makePanel('lshape', cx - 205, cy - 35, 390, 430, 0, 1, 1),
+        makePanel('lshape', cx + 205, cy + 35, 390, 430, 180, 1, 6),
+        makePanel('circle', cx + 210, cy - 155, 220, 220, 0, 1, 5, 2),
+        makePanel('circle', cx - 210, cy + 155, 220, 220, 0, 1, 8, 2),
+        makePanel('rounded', cx, cy, 320, 320, angle() * 0.5, 2, 4),
+        makePanel('plank', cx, cy - 110, 720, 98, -9, 3, 0, 2),
+        makePanel('plank', cx, cy + 110, 720, 98, 9, 3, 2, 2),
+        makePanel('hex', cx, cy, 215, 175, 0, 4, 7, 2)
       );
       break;
     }
 
     case 4: {
-      // Workshop Window Frame
+      // Oversized Workshop Window Frame
       panels.push(
-        { shape: 'rounded', x: cx, y: cy, w: 420, h: 320, rot: 0, layer: 1, screwOffsets: [[-155, -105], [155, -105], [-155, 105], [155, 105]], colorIdx: 8 },
-        { shape: 'plank', x: cx, y: cy, w: 96, h: 380, rot: 0, layer: 2, screwOffsets: [[0, -140], [0, 140]], colorIdx: 0 },
-        { shape: 'plank', x: cx, y: cy, w: 500, h: 88, rot: 0, layer: 2, screwOffsets: [[-190, 0], [190, 0]], colorIdx: 7 },
-        { shape: 'hex', x: cx - 120, y: cy - 85, w: 148, h: 128, rot: 12, layer: 3, screwOffsets: [[-36, 0], [36, 0]], colorIdx: 3 },
-        { shape: 'hex', x: cx + 120, y: cy + 85, w: 148, h: 128, rot: -12, layer: 3, screwOffsets: [[-36, 0], [36, 0]], colorIdx: 5 }
+        makePanel('rounded', cx - 185, cy, 340, 470, 0, 1, 8),
+        makePanel('rounded', cx + 185, cy, 340, 470, 0, 1, 1),
+        makePanel('plank', cx, cy, 114, 560, 0, 2, 0, 2),
+        makePanel('plank', cx, cy, 760, 102, 0, 2, 7, 2),
+        makePanel('plank', cx, cy - 175, 680, 96, 0, 2, 4, 2),
+        makePanel('plank', cx, cy + 175, 680, 96, 0, 2, 6, 2),
+        makePanel('hex', cx - 205, cy - 125, 210, 175, 10, 3, 3, 2),
+        makePanel('hex', cx + 205, cy + 125, 210, 175, -10, 3, 5, 2)
       );
       break;
     }
 
     case 5: {
-      // Triple Arches
+      // Triple Wide Arches + Side Rails
       panels.push(
-        { shape: 'arch', x: cx - 140, y: cy + 25, w: 220, h: 270, rot: -6, layer: 1, screwOffsets: [[-65, 85], [65, 85], [0, -68]], colorIdx: 2 },
-        { shape: 'arch', x: cx + 140, y: cy + 25, w: 220, h: 270, rot: 6, layer: 1, screwOffsets: [[-65, 85], [65, 85], [0, -68]], colorIdx: 5 },
-        { shape: 'arch', x: cx, y: cy - 55, w: 240, h: 240, rot: 0, layer: 2, screwOffsets: [[-70, 72], [70, 72]], colorIdx: 4 },
-        { shape: 'plank', x: cx, y: cy + 95, w: 510, h: 88, rot: 0, layer: 3, screwOffsets: [[-195, 0], [0, 0], [195, 0]], colorIdx: 6 }
+        makePanel('arch', cx - 220, cy + 36, 320, 420, -4, 1, 2),
+        makePanel('arch', cx + 220, cy + 36, 320, 420, 4, 1, 5),
+        makePanel('arch', cx, cy - 82, 370, 360, 0, 2, 4),
+        makePanel('plank', cx - 235, cy - 15, 104, 460, 0, 2, 7, 2),
+        makePanel('plank', cx + 235, cy - 15, 104, 460, 0, 2, 9, 2),
+        makePanel('plank', cx, cy + 145, 760, 100, 0, 3, 6, 3),
+        makePanel('plank', cx, cy - 140, 680, 96, 0, 3, 1, 2),
+        makePanel('circle', cx, cy + 10, 200, 200, 0, 4, 3, 2)
       );
       break;
     }
 
     case 6: {
-      // Pinwheel Mill
+      // Pinwheel Mill + Outer Frame
       panels.push(
-        { shape: 'circle', x: cx - 145, y: cy - 90, w: 175, h: 175, rot: 0, layer: 1, screwOffsets: [[-46, 0], [46, 0]], colorIdx: 7 },
-        { shape: 'circle', x: cx + 145, y: cy - 90, w: 175, h: 175, rot: 0, layer: 1, screwOffsets: [[-46, 0], [46, 0]], colorIdx: 5 },
-        { shape: 'circle', x: cx - 145, y: cy + 90, w: 175, h: 175, rot: 0, layer: 1, screwOffsets: [[-46, 0], [46, 0]], colorIdx: 2 },
-        { shape: 'circle', x: cx + 145, y: cy + 90, w: 175, h: 175, rot: 0, layer: 1, screwOffsets: [[-46, 0], [46, 0]], colorIdx: 6 },
-        { shape: 'plank', x: cx, y: cy, w: 500, h: 92, rot: 40, layer: 2, screwOffsets: [[-190, 0], [0, 0], [190, 0]], colorIdx: 1 },
-        { shape: 'plank', x: cx, y: cy, w: 500, h: 92, rot: -40, layer: 3, screwOffsets: [[-190, 0], [190, 0]], colorIdx: 0 }
+        makePanel('circle', cx - 230, cy - 145, 255, 255, 0, 1, 7, 2),
+        makePanel('circle', cx + 230, cy - 145, 255, 255, 0, 1, 5, 2),
+        makePanel('circle', cx - 230, cy + 145, 255, 255, 0, 1, 2, 2),
+        makePanel('circle', cx + 230, cy + 145, 255, 255, 0, 1, 6, 2),
+        makePanel('rounded', cx, cy, 310, 280, angle() * 0.4, 1, 9),
+        makePanel('plank', cx, cy, 750, 104, 32, 2, 1, 3),
+        makePanel('plank', cx, cy, 750, 104, -32, 3, 0, 2),
+        makePanel('plank', cx, cy - 145, 560, 92, 0, 3, 8, 2),
+        makePanel('plank', cx, cy + 145, 560, 92, 0, 3, 4, 2)
       );
       break;
     }
@@ -279,49 +439,53 @@ function getLayoutBlueprints(levelNum: number, rng: () => number): PanelBlueprin
     default: {
       // Layered Toy Box
       panels.push(
-        { shape: 'rounded', x: cx - 105, y: cy, w: 230, h: 320, rot: -5, layer: 1, screwOffsets: [[-65, -105], [65, 105], [-65, 105]], colorIdx: 1 },
-        { shape: 'rounded', x: cx + 105, y: cy, w: 230, h: 320, rot: 5, layer: 1, screwOffsets: [[65, -105], [-65, 105], [65, 105]], colorIdx: 2 },
-        { shape: 'triangle', x: cx - 115, y: cy - 35, w: 215, h: 210, rot: -14, layer: 2, screwOffsets: [[0, -42], [-58, 62], [58, 62]], colorIdx: 6 },
-        { shape: 'triangle', x: cx + 115, y: cy + 35, w: 215, h: 210, rot: 166, layer: 2, screwOffsets: [[0, -42], [-58, 62], [58, 62]], colorIdx: 4 },
-        { shape: 'plank', x: cx, y: cy, w: 500, h: 86, rot: 0, layer: 3, screwOffsets: [[-190, 0], [0, 0], [190, 0]], colorIdx: 0 }
+        makePanel('rounded', cx - 200, cy, 340, 480, -3, 1, 1),
+        makePanel('rounded', cx + 200, cy, 340, 480, 3, 1, 2),
+        makePanel('triangle', cx - 180, cy - 60, 320, 290, -10, 2, 6),
+        makePanel('triangle', cx + 180, cy + 60, 320, 290, 170, 2, 4),
+        makePanel('plank', cx, cy - 140, 740, 96, -2, 3, 7, 2),
+        makePanel('plank', cx, cy + 140, 740, 96, 2, 3, 8, 2),
+        makePanel('plank', cx, cy, 750, 102, 0, 3, 0, 3),
+        makePanel('hex', cx, cy, 225, 185, 0, 4, 5, 2)
       );
       break;
     }
   }
 
-  // Add extra complexity panels on Hard / Super Hard levels
-  if (complexity >= 1 && panels.length < 7) {
-    panels.push({
-      shape: 'plank',
-      x: cx + (rng() > 0.5 ? 110 : -110),
-      y: cy + jitter(),
-      w: 110,
-      h: 290,
-      rot: angle(),
-      layer: 4,
-      screwOffsets: [[0, -100], [0, 100]],
-      colorIdx: Math.floor(rng() * 8),
-    });
-  }
-  if (complexity >= 2 && panels.length < 8) {
-    panels.push({
-      shape: 'hex',
-      x: cx + jitter() * 2,
-      y: cy + (rng() > 0.5 ? -80 : 80),
-      w: 155,
-      h: 135,
-      rot: angle(),
-      layer: 4,
-      screwOffsets: [[-42, 0], [42, 0]],
-      colorIdx: Math.floor(rng() * 8),
-    });
+  // Progressively add extra upper-layer pieces to substantially raise difficulty across all tiers
+  const extraCount =
+    levelNum <= 10
+      ? 1
+      : levelNum <= 15
+      ? 2
+      : levelNum <= 25
+      ? 2
+      : levelNum <= 30
+      ? 3
+      : levelNum <= 40
+      ? 4
+      : levelNum <= 45
+      ? 5
+      : 6;
+
+  const extraSpecs: Array<() => PanelBlueprint> = [
+    () => makePanel('plank', cx - 155 + jitter() * 0.4, cy + jitter() * 0.5, 108, 430, angle() * 0.7, 4, Math.floor(rng() * 10), 2),
+    () => makePanel('plank', cx + 155 + jitter() * 0.4, cy + jitter() * 0.5, 108, 430, -angle() * 0.7, 4, Math.floor(rng() * 10), 2),
+    () => makePanel('hex', cx - 165 + jitter() * 0.6, cy - 120 + jitter() * 0.4, 210, 172, angle(), 5, Math.floor(rng() * 10), 2),
+    () => makePanel('hex', cx + 165 + jitter() * 0.6, cy + 120 + jitter() * 0.4, 210, 172, -angle(), 5, Math.floor(rng() * 10), 2),
+    () => makePanel('plank', cx + jitter() * 0.5, cy - 160 + jitter() * 0.3, 560, 92, angle() * 0.5, 5, Math.floor(rng() * 10), 2),
+    () => makePanel('circle', cx + jitter() * 0.8, cy + 155 + jitter() * 0.3, 200, 200, 0, 6, Math.floor(rng() * 10), 2),
+  ];
+
+  for (let i = 0; i < extraCount && i < extraSpecs.length; i++) {
+    panels.push(extraSpecs[i]());
   }
 
-  // Keep panel positions comfortably inside the board margins
+  // Keep panel positions safely inside board edges while maximizing footprint
   return panels.map((p) => ({
     ...p,
-    x: Math.max(190, Math.min(BOARD_WIDTH - 190, p.x)),
-    y: Math.max(165, Math.min(BOARD_HEIGHT - 165, p.y)),
+    x: Math.max(150, Math.min(BOARD_WIDTH - 150, p.x)),
+    y: Math.max(120, Math.min(BOARD_HEIGHT - 120, p.y)),
   }));
 }
 
@@ -427,11 +591,11 @@ export function buildLevel(
 
   const colorCount =
     difficulty === 'Easy'
-      ? Math.min(4, 2 + Math.floor((levelNum - 1) / 3))
+      ? Math.min(5, 3 + Math.floor((levelNum - 1) / 5))
       : difficulty === 'Normal'
-      ? Math.min(6, 4 + Math.floor((levelNum - 16) / 6))
+      ? Math.min(6, 5 + Math.floor((levelNum - 16) / 7))
       : difficulty === 'Hard'
-      ? Math.min(7, 5 + Math.floor((levelNum - 31) / 6))
+      ? Math.min(7, 6 + Math.floor((levelNum - 31) / 7))
       : 8;
 
   // Rotate palette per level so levels feel visually fresh
@@ -442,6 +606,7 @@ export function buildLevel(
   }
 
   const blueprints = getLayoutBlueprints(levelNum, rng);
+  const screwRadius = blueprints.length >= 12 ? 22 : blueprints.length >= 9 ? 24 : 27;
 
   const panels: Omit<Panel, 'released' | 'releasedAt'>[] = [];
   const screws: Omit<Screw, 'removed' | 'accessible' | 'blockedByPanelIds'>[] = [];
@@ -467,15 +632,15 @@ export function buildLevel(
       let hitsRemaining = 1;
       let locked = false;
 
-      if (levelNum >= 6 && rng() < 0.14) {
+      if (levelNum >= 6 && rng() < 0.16) {
         special = 'double';
         hitsRemaining = 2;
       } else if (levelNum >= 4 && rng() < 0.12) {
         special = 'golden';
-      } else if (levelNum >= 11 && bp.layer <= 2 && rng() < 0.14) {
+      } else if (levelNum >= 11 && bp.layer <= 3 && rng() < 0.16) {
         special = 'mystery';
         revealed = false;
-      } else if (levelNum >= 16 && rng() < 0.13) {
+      } else if (levelNum >= 16 && rng() < 0.15) {
         special = 'frozen';
         hitsRemaining = 2;
       }
@@ -491,7 +656,7 @@ export function buildLevel(
         revealed,
         hitsRemaining,
         locked,
-        radius: 24,
+        radius: screwRadius,
       });
     });
 
@@ -512,8 +677,8 @@ export function buildLevel(
     });
   });
 
-  // Assign a locked screw + brass key panel on level 21+ (guaranteed top layer key panel)
-  if (levelNum >= 21 && panels.length >= 4 && (levelNum % 3 === 0 || levelNum === 21)) {
+  // Assign a locked screw + brass key panel on level 14+ (guaranteed top layer key panel)
+  if (levelNum >= 14 && panels.length >= 4 && (levelNum % 2 === 0 || levelNum === 14)) {
     const highestLayer = Math.max(...panels.map((p) => p.layer));
     const keyPanel = panels.find((p) => p.layer === highestLayer);
     const bottomLayer = Math.min(...panels.map((p) => p.layer));
@@ -538,7 +703,8 @@ export function buildLevel(
 
   const activeCaseSlots = difficulty === 'Easy' ? 3 : Math.min(4, Math.max(3, Math.ceil(colorCount / 2)));
   const caseOrder = buildBalancedCases(screws, rng, activeCaseSlots);
-  const storageCapacity = challengeRule?.storageCapacity ?? 5;
+  const storageCapacity =
+    challengeRule?.storageCapacity ?? (difficulty === 'Easy' && levelNum <= 10 ? 5 : 4);
 
   const rewardCoins = challengeRule
     ? challengeRule.rewardCoins
@@ -603,7 +769,7 @@ export function validateLevel(level: LevelDefinition): ValidationResult {
   };
 
   let guard = 0;
-  while (sim.status === 'playing' && guard < 120) {
+  while (sim.status === 'playing' && guard < 280) {
     guard++;
     const nextId = findBestHintScrewId(sim);
     if (!nextId) {
@@ -679,7 +845,7 @@ export const CHALLENGE_RULES: ChallengeRule[] = [
     title: 'Master Craftsman',
     description: 'Finish the entire board within a tight move limit.',
     levelNumber: 28,
-    maxMoves: 26,
+    maxMoves: 48,
     rewardCoins: 220,
   },
 ];
@@ -821,32 +987,23 @@ export function generateCustomPuzzle(
     const rng = createRng(seedUsed);
     const pseudoNum =
       config.density === 'light'
-        ? 3 + (seedUsed % 5)
+        ? 4 + (seedUsed % 4)
         : config.density === 'dense'
-        ? 36 + (seedUsed % 16)
-        : 14 + (seedUsed % 14);
+        ? 44 + (seedUsed % 14)
+        : 18 + (seedUsed % 14);
 
     let blueprints = getLayoutBlueprints(pseudoNum, rng);
-    if (config.density === 'light' && blueprints.length > 4) {
-      blueprints = blueprints.slice(0, 4);
-    } else if (config.density === 'dense' && blueprints.length < 7) {
+    if (config.density === 'light' && blueprints.length > 7) {
+      blueprints = blueprints.slice(0, 7);
+    } else if (config.density === 'dense' && blueprints.length < 13) {
       const cx = BOARD_WIDTH / 2;
       const cy = BOARD_HEIGHT / 2;
       blueprints = [
         ...blueprints,
-        {
-          shape: rng() > 0.5 ? 'plank' : 'hex',
-          x: cx + (rng() > 0.5 ? 100 : -100),
-          y: cy + Math.round((rng() - 0.5) * 80),
-          w: rng() > 0.5 ? 360 : 155,
-          h: rng() > 0.5 ? 84 : 135,
-          rot: Math.round((rng() - 0.5) * 20),
-          layer: 4,
-          screwOffsets: rng() > 0.5 ? [[-125, 0], [125, 0]] : [[-40, 0], [40, 0]],
-          colorIdx: Math.floor(rng() * 8),
-        },
+        makePanel('plank', cx + (rng() > 0.5 ? 120 : -120), cy + Math.round((rng() - 0.5) * 90), 500, 96, Math.round((rng() - 0.5) * 18), 6, Math.floor(rng() * 10), 2),
       ];
     }
+    const genScrewRadius = blueprints.length >= 12 ? 22 : blueprints.length >= 9 ? 24 : 27;
 
     // Pick shuffled color subset
     const colorPool = [...SCREW_COLOR_LIST];
@@ -900,7 +1057,7 @@ export function generateCustomPuzzle(
           revealed,
           hitsRemaining,
           locked: false,
-          radius: 24,
+          radius: genScrewRadius,
         });
       });
 

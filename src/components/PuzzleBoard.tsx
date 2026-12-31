@@ -3,20 +3,23 @@ import { getPanelShapePath } from '../game/AccessibilityCalculator';
 import { BOARD_HEIGHT, BOARD_WIDTH } from '../game/constants';
 import { TOY_MAP } from '../game/toys';
 import { AnimationSpeed, GameState, Panel, Screw } from '../game/types';
-import { ScrewToken } from './ScrewSymbol';
+import { MiniScrewdriver, ScrewThreadedShank, ScrewToken } from './ScrewSymbol';
 import { ToyArtwork } from './ToyArtwork';
 
-interface FlyingScrewEffect {
+export interface FlyingScrewEffect {
   id: string;
   screw: Screw;
-  toX: number;
-  toY: number;
+  fromX: number; // percentage
+  fromY: number; // percentage
+  dxPx: number;
+  dyPx: number;
 }
 
 interface PuzzleBoardProps {
   state: GameState;
   zoom: number;
   showSymbols: boolean;
+  glowingScrews: boolean;
   animationSpeed: AnimationSpeed;
   blockedScrewId: string | null;
   unscrewingId: string | null;
@@ -48,6 +51,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   state,
   zoom,
   showSymbols,
+  glowingScrews,
   animationSpeed,
   blockedScrewId,
   unscrewingId,
@@ -57,7 +61,30 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   onDismissTutorial,
 }) => {
   const [previewTick, setPreviewTick] = useState(0);
+  const outerRef = React.useRef<HTMLDivElement>(null);
+  const [boardSize, setBoardSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const toy = TOY_MAP[state.level.toyId] || TOY_MAP['train'];
+
+  React.useLayoutEffect(() => {
+    const el = outerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const ratio = BOARD_WIDTH / BOARD_HEIGHT;
+      let w = rect.width;
+      let h = w / ratio;
+      if (h > rect.height) {
+        h = rect.height;
+        w = h * ratio;
+      }
+      setBoardSize({ w: Math.floor(w), h: Math.floor(h) });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const isPreviewActive = state.panelPreviewUntil > Date.now();
   // Schedule re-render once preview expires
@@ -71,6 +98,10 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   const activePanelsCount = state.panels.filter((p) => !p.released).length;
   const totalPanelsCount = state.panels.length;
   const revealRatio = totalPanelsCount > 0 ? 1 - activePanelsCount / totalPanelsCount : 1;
+
+  // Exact proportional scale factor from 1000x760 board coordinates to rendered pixels
+  const innerBoardW = boardSize.w > 0 ? Math.max(200, boardSize.w - 16) : 820;
+  const boardScale = innerBoardW / BOARD_WIDTH;
 
   // Sort panels bottom-to-top so SVG painter's algorithm matches exact accessibility layer order
   const sortedPanels = useMemo(
@@ -87,31 +118,39 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     animationSpeed === 'fast' ? 320 : animationSpeed === 'slow' ? 760 : 520;
 
   return (
-    <div className="relative w-full h-full flex flex-col items-center justify-center overflow-hidden">
-      {/* Main Wooden Board Frame */}
+    <div
+      ref={outerRef}
+      className="relative w-full h-full flex flex-col items-center justify-center overflow-hidden"
+    >
+      {/* Main Wooden Board Frame — fills maximum available viewport space at 1000:760 ratio */}
       <div
-        className="wood-frame relative rounded-[28px] p-2.5 sm:p-3.5 w-full max-w-[920px] max-h-full aspect-[1000/760] flex items-center justify-center overflow-hidden"
+        className="wood-frame relative rounded-[22px] p-1.5 sm:p-2 flex items-center justify-center overflow-hidden"
+        style={
+          boardSize.w > 0
+            ? { width: `${boardSize.w}px`, height: `${boardSize.h}px` }
+            : { width: '100%', height: '100%', aspectRatio: `${BOARD_WIDTH} / ${BOARD_HEIGHT}` }
+        }
       >
         {/* Inner Recessed Toy Box Cavity */}
         <div
-          className="relative w-full h-full rounded-[19px] overflow-hidden"
+          className="relative w-full h-full rounded-[16px] overflow-hidden"
           style={{
             background:
               'radial-gradient(circle at 50% 42%, #fff8eb 0%, #f1dcb8 58%, #dfc092 100%)',
             boxShadow:
-              'inset 0 8px 20px rgba(72,38,14,0.36), inset 0 -2px 6px rgba(255,244,224,0.45)',
+              'inset 0 6px 16px rgba(72,38,14,0.34), inset 0 -2px 5px rgba(255,244,224,0.45)',
           }}
         >
           {/* Decorative wooden workbench corner pegs */}
           {[
-            'top-3 left-3',
-            'top-3 right-3',
-            'bottom-3 left-3',
-            'bottom-3 right-3',
+            'top-2.5 left-2.5',
+            'top-2.5 right-2.5',
+            'bottom-2.5 left-2.5',
+            'bottom-2.5 right-2.5',
           ].map((pos) => (
             <div
               key={pos}
-              className={`absolute ${pos} w-3.5 h-3.5 rounded-full pointer-events-none opacity-65`}
+              className={`absolute ${pos} w-3 h-3 rounded-full pointer-events-none opacity-65`}
               style={{
                 background: 'radial-gradient(circle at 35% 30%, #e7c697, #7d4e29)',
                 boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.4), 0 1px 2px rgba(0,0,0,0.25)',
@@ -130,22 +169,22 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
             {/* Mystery Toy Reveal Layer beneath panels */}
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
               <div
-                className="transition-all duration-500 ease-out flex items-center justify-center"
+                className="w-[74%] h-[74%] transition-all duration-500 ease-out flex items-center justify-center"
                 style={{
-                  transform: `scale(${0.92 + revealRatio * 0.16})`,
+                  transform: `scale(${0.92 + revealRatio * 0.14})`,
                   opacity: state.status === 'won' ? 1 : 0.72 + revealRatio * 0.28,
                 }}
               >
                 <ToyArtwork
                   toyId={toy.id}
-                  size="64%"
-                  className="w-[330px] h-[330px] sm:w-[390px] sm:h-[390px] drop-shadow-xl"
+                  size="100%"
+                  className="w-full h-full drop-shadow-xl"
                 />
               </div>
 
               {/* Subtle reveal hint label beneath toy */}
               <div
-                className="absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] font-bold text-[#7c532e]/80 bg-[#fffaf0]/80 px-3 py-0.5 rounded-full whitespace-nowrap"
+                className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[11px] font-bold text-[#7c532e]/85 bg-[#fffaf0]/85 px-2.5 py-0.5 rounded-full whitespace-nowrap"
               >
                 {activePanelsCount === 0
                   ? toy.name
@@ -184,6 +223,78 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                 const pathD = getPanelShapePath(panel.shape, panel.width, panel.height);
                 const isReleased = panel.released;
                 const opacity = isReleased ? 0 : isPreviewActive ? 0.36 : 1;
+                const pivotScrew =
+                  !isReleased && panel.pivotScrewId
+                    ? state.screws.find((s) => s.id === panel.pivotScrewId && !s.removed)
+                    : undefined;
+                const hasSwingAnim = Boolean(
+                  pivotScrew && panel.swingDeltaDeg && Math.abs(panel.swingDeltaDeg) >= 5 && panel.swingSeq
+                );
+                const swingMs =
+                  animationSpeed === 'fast' ? 420 : animationSpeed === 'slow' ? 920 : 680;
+
+                const renderPanelBody = (tx: number, ty: number) => (
+                  <g
+                    transform={`translate(${tx}, ${ty}) rotate(${panel.rotation})`}
+                    filter={isReleased ? undefined : 'url(#panelShadow)'}
+                  >
+                    {/* Extruded 2.5D wooden thickness bevel */}
+                    <path
+                      d={pathD}
+                      fill={panel.strokeColor}
+                      transform="translate(0, 8)"
+                    />
+
+                    {/* Painted wood top face */}
+                    <path
+                      d={pathD}
+                      fill={panel.color}
+                      stroke={panel.isLockPanel ? '#f59e0b' : panel.strokeColor}
+                      strokeWidth={panel.isLockPanel ? 6 : 3.5}
+                    />
+
+                    {/* Subtle wood grain texture overlay */}
+                    <path d={pathD} fill="url(#woodGrain)" />
+
+                    {/* Glossy top-edge rim highlight */}
+                    <path
+                      d={pathD}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.34)"
+                      strokeWidth="3"
+                      transform="scale(0.955)"
+                    />
+
+                    {/* Small brass key emblem on lock panels */}
+                    {panel.isLockPanel && (
+                      <g transform="translate(0, 0)">
+                        <circle r="19" fill="#fef3c7" stroke="#b45309" strokeWidth="3" />
+                        <path
+                          d="M-6 2a5 5 0 1 1 5-5c0 .7-.1 1.3-.4 1.8L7 7l-2.5 2.5-2.2-2.2-2.2 2.2-2-2 1.8-1.8-.4-.5Z"
+                          fill="#d97706"
+                          transform="rotate(-15)"
+                        />
+                      </g>
+                    )}
+
+                    {/* Counter-sunk threaded wood holes locked to panel local coordinates so they swing with the wood */}
+                    {panel.screwIds.map((sid) => {
+                      const sc = state.screws.find((item) => item.id === sid);
+                      if (!sc || (!sc.removed && unscrewingId !== sid)) return null;
+                      const localHole = panel.holeLocalCoords?.[sid];
+                      if (!localHole) return null;
+                      return (
+                        <g key={`hole-${sid}`} transform={`translate(${localHole.lx}, ${localHole.ly})`}>
+                          <circle r="24" fill="rgba(255,244,218,0.24)" />
+                          <circle r="18.5" fill="#3a200d" stroke="rgba(45,22,8,0.55)" strokeWidth="2.6" />
+                          <circle r="13.8" fill="#231206" stroke="#5b361a" strokeWidth="1.8" strokeDasharray="3.2 2" />
+                          <circle r="8.6" fill="#120902" />
+                          <circle cx="-2.4" cy="-2.4" r="2.6" fill="rgba(255,225,180,0.16)" />
+                        </g>
+                      );
+                    })}
+                  </g>
+                );
 
                 return (
                   <g
@@ -198,49 +309,27 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                       transition: `transform ${animDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${animDurationMs}ms ease-out`,
                     }}
                   >
-                    <g
-                      transform={`translate(${panel.x}, ${panel.y}) rotate(${panel.rotation})`}
-                      filter={isReleased ? undefined : 'url(#panelShadow)'}
-                    >
-                      {/* Extruded 2.5D wooden thickness bevel */}
-                      <path
-                        d={pathD}
-                        fill={panel.strokeColor}
-                        transform="translate(0, 8)"
-                      />
-
-                      {/* Painted wood top face */}
-                      <path
-                        d={pathD}
-                        fill={panel.color}
-                        stroke={panel.isLockPanel ? '#f59e0b' : panel.strokeColor}
-                        strokeWidth={panel.isLockPanel ? 6 : 3.5}
-                      />
-
-                      {/* Subtle wood grain texture overlay */}
-                      <path d={pathD} fill="url(#woodGrain)" />
-
-                      {/* Glossy top-edge rim highlight */}
-                      <path
-                        d={pathD}
-                        fill="none"
-                        stroke="rgba(255,255,255,0.34)"
-                        strokeWidth="3"
-                        transform="scale(0.955)"
-                      />
-
-                      {/* Small brass key emblem on lock panels */}
-                      {panel.isLockPanel && (
-                        <g transform="translate(0, 0)">
-                          <circle r="19" fill="#fef3c7" stroke="#b45309" strokeWidth="3" />
-                          <path
-                            d="M-6 2a5 5 0 1 1 5-5c0 .7-.1 1.3-.4 1.8L7 7l-2.5 2.5-2.2-2.2-2.2 2.2-2-2 1.8-1.8-.4-.5Z"
-                            fill="#d97706"
-                            transform="rotate(-15)"
-                          />
+                    {pivotScrew ? (
+                      <g transform={`translate(${pivotScrew.x}, ${pivotScrew.y})`}>
+                        <g
+                          key={`swing-${panel.swingSeq || 0}`}
+                          className={hasSwingAnim ? 'animate-panel-swing' : undefined}
+                          style={
+                            hasSwingAnim
+                              ? ({
+                                  '--swing-from': `${-(panel.swingDeltaDeg || 0)}deg`,
+                                  '--swing-ms': `${swingMs}ms`,
+                                  transformOrigin: '0px 0px',
+                                } as React.CSSProperties)
+                              : undefined
+                          }
+                        >
+                          {renderPanelBody(panel.x - pivotScrew.x, panel.y - pivotScrew.y)}
                         </g>
-                      )}
-                    </g>
+                      </g>
+                    ) : (
+                      renderPanelBody(panel.x, panel.y)
+                    )}
                   </g>
                 );
               })}
@@ -258,94 +347,194 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                 const hasMatchingOpenCase = state.cases.some(
                   (c) => c.status === 'open' && c.color === screw.color && c.filled < c.capacity
                 );
-                const sizePx = Math.max(38, Math.round((screw.radius * 2) * 0.92));
+                const sizePx = Math.max(26, Math.round(screw.radius * 2 * boardScale));
+                const hitPadPx = Math.max(6, Math.round(sizePx * 0.22));
+                const unscrewMs =
+                  animationSpeed === 'fast' ? 240 : animationSpeed === 'slow' ? 660 : 440;
+
+                const dScale = Math.max(0.75, boardScale);
+                const sawdustOffsets: [number, number][] = [
+                  [Math.round(-28 * dScale), Math.round(-16 * dScale)],
+                  [Math.round(26 * dScale), Math.round(-20 * dScale)],
+                  [Math.round(-32 * dScale), Math.round(12 * dScale)],
+                  [Math.round(30 * dScale), Math.round(14 * dScale)],
+                  [Math.round(-10 * dScale), Math.round(-32 * dScale)],
+                  [Math.round(14 * dScale), Math.round(28 * dScale)],
+                ];
 
                 return (
-                  <button
-                    key={screw.id}
-                    type="button"
-                    onClick={() => onTapScrew(screw.id)}
-                    aria-label={`${screw.color} screw ${isFree ? 'free' : 'blocked'}`}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center transition-all duration-150 ${
-                      isBlockedShake ? 'animate-blocked-shake' : ''
-                    } ${isFree ? 'hover:scale-110 active:scale-95' : 'opacity-65'}`}
-                    style={{
-                      left: `${leftPct}%`,
-                      top: `${topPct}%`,
-                      width: sizePx + 12,
-                      height: sizePx + 12,
-                      zIndex: screw.layer * 10 + (isFree ? 5 : 1),
-                      transform: `translate(-50%, -50%) ${
-                        isUnscrewing ? 'scale(1.22) rotate(220deg)' : ''
-                      }`,
-                      filter: isFree
-                        ? 'none'
-                        : isPreviewActive
-                        ? 'none'
-                        : 'brightness(0.76) saturate(0.72)',
-                    }}
-                  >
-                    {/* Subtle ring showing free screw with matching open case */}
-                    {isFree && hasMatchingOpenCase && !isHint && (
-                      <span
-                        className="absolute inset-0 rounded-full border-[3px] border-white/85 pointer-events-none animate-screw-pulse"
+                  <React.Fragment key={screw.id}>
+                    {/* Soft detached cast shadow expanding on the panel as screw lifts out */}
+                    {isUnscrewing && (
+                      <div
+                        className="pointer-events-none absolute rounded-full bg-[#241205]/55 blur-[3px] animate-unscrew-shadow"
+                        style={
+                          {
+                            left: `${leftPct}%`,
+                            top: `${topPct}%`,
+                            width: sizePx,
+                            height: sizePx,
+                            zIndex: screw.layer * 10 + 18,
+                            '--unscrew-ms': `${unscrewMs}ms`,
+                          } as React.CSSProperties
+                        }
                       />
                     )}
 
-                    {/* Bright Hint Ring */}
-                    {isHint && (
-                      <span
-                        className="absolute inset-[-4px] rounded-full border-[4px] border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.95)] pointer-events-none animate-hint-glow"
-                      />
+                    {/* Subtle warm sawdust flecks puffing out of the wood hole */}
+                    {isUnscrewing &&
+                      sawdustOffsets.map(([sx, sy], i) => (
+                        <span
+                          key={`dust-${i}`}
+                          className="pointer-events-none absolute rounded-full bg-[#f0cf99] animate-sawdust"
+                          style={
+                            {
+                              left: `${leftPct}%`,
+                              top: `${topPct}%`,
+                              width: i % 2 === 0 ? Math.max(4, Math.round(6 * dScale)) : Math.max(3, Math.round(4 * dScale)),
+                              height: i % 2 === 0 ? Math.max(4, Math.round(5 * dScale)) : Math.max(3, Math.round(4 * dScale)),
+                              zIndex: screw.layer * 10 + 19,
+                              '--sx': `${sx}px`,
+                              '--sy': `${sy}px`,
+                              '--unscrew-ms': `${unscrewMs}ms`,
+                            } as React.CSSProperties
+                          }
+                        />
+                      ))}
+
+                    {/* Exposed threaded steel shank rising beneath the unscrewing screw head */}
+                    {isUnscrewing && (
+                      <div
+                        className="pointer-events-none absolute animate-unscrew-shank"
+                        style={
+                          {
+                            left: `${leftPct}%`,
+                            top: `calc(${topPct}% - 4px)`,
+                            zIndex: screw.layer * 10 + 21,
+                            '--unscrew-ms': `${unscrewMs}ms`,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <ScrewThreadedShank
+                          width={Math.max(12, Math.round(sizePx * 0.34))}
+                          height={Math.max(20, Math.round(sizePx * 0.56))}
+                        />
+                      </div>
                     )}
 
-                    {/* Dark screw socket ring */}
-                    <div
-                      className="rounded-full p-[3px] flex items-center justify-center"
-                      style={{
-                        background: isFree
-                          ? 'rgba(255,255,255,0.45)'
-                          : 'rgba(48,25,10,0.28)',
-                        boxShadow: isFree
-                          ? '0 5px 12px rgba(45,22,8,0.42)'
-                          : 'inset 0 2px 4px rgba(0,0,0,0.4)',
-                      }}
+                    <button
+                      type="button"
+                      onClick={() => onTapScrew(screw.id)}
+                      aria-label={`${screw.color} screw ${isFree ? 'free' : 'blocked'}`}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center transition-all duration-150 ${
+                        isBlockedShake ? 'animate-blocked-shake' : ''
+                      } ${isUnscrewing ? 'animate-unscrew-head pointer-events-none' : ''} ${
+                        isFree && !isUnscrewing ? 'hover:scale-110 active:scale-95' : ''
+                      } ${!isFree && !isUnscrewing ? 'opacity-65' : ''}`}
+                      style={
+                        {
+                          left: `${leftPct}%`,
+                          top: `${topPct}%`,
+                          width: sizePx + hitPadPx,
+                          height: sizePx + hitPadPx,
+                          zIndex: isUnscrewing ? 45 : screw.layer * 10 + (isFree ? 5 : 1),
+                          '--unscrew-ms': `${unscrewMs}ms`,
+                          filter: isFree || isUnscrewing || isPreviewActive
+                            ? 'none'
+                            : 'brightness(0.76) saturate(0.72)',
+                        } as React.CSSProperties
+                      }
                     >
-                      <ScrewToken
-                        color={screw.color}
-                        size={sizePx}
-                        special={screw.special}
-                        revealed={screw.revealed}
-                        hitsRemaining={screw.hitsRemaining}
-                        locked={screw.locked}
-                        challengeOrder={screw.challengeOrder}
-                        showSymbol={showSymbols}
-                      />
-                    </div>
-                  </button>
+                      {/* Subtle ring showing free screw with matching open case (only when enabled in Settings) */}
+                      {glowingScrews && isFree && hasMatchingOpenCase && !isHint && !isUnscrewing && (
+                        <span className="absolute inset-0 rounded-full border-[3px] border-white/85 pointer-events-none animate-screw-pulse" />
+                      )}
+
+                      {/* Bright Hint Ring */}
+                      {isHint && !isUnscrewing && (
+                        <span className="absolute inset-[-4px] rounded-full border-[4px] border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.95)] pointer-events-none animate-hint-glow" />
+                      )}
+
+                      {/* Recessed washer socket ring */}
+                      <div
+                        className="rounded-full p-[3px] flex items-center justify-center"
+                        style={{
+                          background: isUnscrewing
+                            ? 'rgba(255,255,255,0.6)'
+                            : isFree
+                            ? 'rgba(255,255,255,0.42)'
+                            : 'rgba(48,25,10,0.28)',
+                          boxShadow: isUnscrewing
+                            ? '0 10px 18px rgba(45,22,8,0.48)'
+                            : isFree
+                            ? '0 4px 10px rgba(45,22,8,0.4)'
+                            : 'inset 0 2px 4px rgba(0,0,0,0.42)',
+                        }}
+                      >
+                        <ScrewToken
+                          color={screw.color}
+                          size={sizePx}
+                          special={screw.special}
+                          revealed={screw.revealed}
+                          hitsRemaining={screw.hitsRemaining}
+                          locked={screw.locked}
+                          challengeOrder={screw.challengeOrder}
+                          showSymbol={showSymbols}
+                        />
+                      </div>
+                    </button>
+
+                    {/* Animated miniature wooden screwdriver twisting the screw out */}
+                    {isUnscrewing && (
+                      <div
+                        className="pointer-events-none absolute animate-screwdriver-engage drop-shadow-xl"
+                        style={
+                          {
+                            left: `${leftPct}%`,
+                            top: `${topPct}%`,
+                            zIndex: 55,
+                            '--unscrew-ms': `${unscrewMs}ms`,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <MiniScrewdriver size={Math.max(40, Math.round(sizePx * 1.18))} />
+                      </div>
+                    )}
+                  </React.Fragment>
                 );
               })}
 
-              {/* Flying Screws Effect */}
-              {flyingScrews.map((f) => (
-                <div
-                  key={f.id}
-                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-50 transition-all duration-350 ease-in"
-                  style={{
-                    left: `${f.toX}%`,
-                    top: `${f.toY}%`,
-                    transform: 'translate(-50%, -50%) scale(0.68) rotate(360deg)',
-                    opacity: 0.25,
-                  }}
-                >
-                  <ScrewToken
-                    color={f.screw.color}
-                    size={38}
-                    special={f.screw.special}
-                    showSymbol={showSymbols}
-                  />
-                </div>
-              ))}
+              {/* Flying Screws Parabolic Arc Effect with Tilted Threaded Shank */}
+              {flyingScrews.map((f) => {
+                const flySize = Math.max(28, Math.round(42 * boardScale));
+                return (
+                  <div
+                    key={f.id}
+                    className="pointer-events-none absolute z-50 animate-screw-fly-arc flex flex-col items-center"
+                    style={
+                      {
+                        left: `${f.fromX}%`,
+                        top: `${f.fromY}%`,
+                        '--fx': `${f.dxPx}px`,
+                        '--fy': `${f.dyPx}px`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <ScrewToken
+                      color={f.screw.color}
+                      size={flySize}
+                      special={f.screw.special}
+                      showSymbol={showSymbols}
+                    />
+                    <div className="-mt-1.5">
+                      <ScrewThreadedShank
+                        width={Math.max(11, Math.round(flySize * 0.34))}
+                        height={Math.max(16, Math.round(flySize * 0.52))}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

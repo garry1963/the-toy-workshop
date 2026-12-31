@@ -141,6 +141,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hapticsEnabled: true,
   animationSpeed: 'normal',
   showSymbolsOnBoard: true,
+  glowingScrews: false,
 };
 
 export const ANIMATION_SPEED_SCALE = {

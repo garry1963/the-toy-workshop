@@ -84,6 +84,10 @@ export interface Panel {
   released: boolean;
   releasedAt?: number;
   isLockPanel?: boolean; // Removing this unlocks locked screws
+  pivotScrewId?: string; // Single remaining screw axis when swinging under gravity
+  swingDeltaDeg?: number; // Latest signed swing angle (degrees) for pendulum animation
+  swingSeq?: number; // Increments when a swing occurs to trigger animation cleanly
+  holeLocalCoords?: Record<string, { lx: number; ly: number }>; // Local coords of drilled holes inside panel
 }
 
 export interface ScrewCase {
@@ -219,6 +223,7 @@ export interface GameState {
   undoStack: UndoSnapshot[];
   lastActionId: number;
   lastReleasedPanelIds: string[];
+  lastSwungPanelIds: string[];
   lastTransferredIds: string[];
   lastCompletedCaseIds: string[];
   lastMessage: string | null;
@@ -243,6 +248,7 @@ export interface GameSettings {
   hapticsEnabled: boolean;
   animationSpeed: AnimationSpeed;
   showSymbolsOnBoard: boolean;
+  glowingScrews: boolean;
 }
 
 export interface LevelCompletionRecord {

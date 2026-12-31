@@ -64,8 +64,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       />
 
       {/* Top right coin & settings strip */}
-      <div className="absolute top-4 right-5 flex items-center gap-2.5 z-20">
-        <div className="flex items-center gap-2 bg-[#4a2c16]/90 text-[#ffe175] px-3.5 py-2 rounded-xl border border-[#b8834d] shadow-lg">
+      <div className="absolute top-3 right-4 flex items-center gap-2 z-20">
+        <div className="flex items-center gap-1.5 bg-[#4a2c16]/90 text-[#ffe175] px-3 py-1.5 rounded-xl border border-[#b8834d] shadow-lg">
           <Coins className="w-4 h-4" />
           <span className="font-display font-bold text-base tabular-nums leading-none">
             {save.coins}
@@ -75,14 +75,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           type="button"
           onClick={onOpenSettings}
           aria-label="Settings"
-          className="wood-btn w-11 h-11 rounded-xl bg-gradient-to-b from-[#fffaf0] to-[#edd5b0] border-2 border-[#a87440] text-[#4a2c16] flex items-center justify-center"
+          className="wood-btn w-10 h-10 rounded-xl bg-gradient-to-b from-[#fffaf0] to-[#edd5b0] border-2 border-[#a87440] text-[#4a2c16] flex items-center justify-center"
         >
           <Settings className="w-5 h-5" />
         </button>
       </div>
 
       {/* Main Content Layout */}
-      <div className="relative z-10 w-full max-w-[1100px] px-5 sm:px-8 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+      <div className="relative z-10 w-full max-w-[1220px] px-4 sm:px-6 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
         {/* Left Title Block */}
         <div className="md:col-span-5 flex flex-col items-start text-left gap-3.5">
           <span className="text-xs sm:text-sm font-extrabold tracking-wide text-[#ffe175] drop-shadow">
