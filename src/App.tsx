@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import { ChallengeSelect } from './components/ChallengeSelect';
-import { ControlsPanel } from './components/ControlsPanel';
+import { HintsPowerUpsCard, LevelInfoCard, ZoomRestartCard } from './components/ControlsPanel';
 import { GoalsScreen } from './components/GoalsScreen';
 import { LevelSelect } from './components/LevelSelect';
 import { MainMenu } from './components/MainMenu';
@@ -9,7 +9,7 @@ import { FailModal, VictoryModal } from './components/Modals';
 import { PuzzleBankScreen } from './components/PuzzleBankScreen';
 import { PuzzleBoard } from './components/PuzzleBoard';
 import { PuzzleGeneratorScreen } from './components/PuzzleGeneratorScreen';
-import { ScrewCasesPanel } from './components/ScrewCasesPanel';
+import { CasesTopBar, StorageTrayCard } from './components/ScrewCasesPanel';
 import { SettingsModal } from './components/SettingsModal';
 import { ToyCollection } from './components/ToyCollection';
 import { audioManager } from './game/AudioManager';
@@ -449,12 +449,13 @@ export default function App() {
           const flyId = `fly-${Date.now()}-${screwId}`;
           const fromX = (screw.x / BOARD_WIDTH) * 100;
           const fromY = (screw.y / BOARD_HEIGHT) * 100;
-          const targetYPct =
+          const targetXPct =
             outcome.result === 'removed-to-case'
-              ? 18 + (outcome.targetSlotIndex || 0) * 18
-              : 84;
-          const dxPx = -Math.round((fromX + 14) * 6.5);
-          const dyPx = Math.round((targetYPct - fromY) * 4.5);
+              ? 24 + (outcome.targetSlotIndex || 0) * 18
+              : 42;
+          const targetYPct = outcome.result === 'removed-to-case' ? -12 : 112;
+          const dxPx = Math.round((targetXPct - fromX) * 6.2);
+          const dyPx = Math.round((targetYPct - fromY) * 5.2);
 
           setFlyingScrews((prev) => [
             ...prev,
@@ -782,25 +783,17 @@ export default function App() {
             }}
           />
 
-          <div className="relative z-10 w-full h-full p-1 sm:p-2 flex flex-row items-stretch gap-1.5 sm:gap-2 overflow-hidden">
-            <div className="w-[126px] sm:w-[146px] lg:w-[162px] shrink-0 h-full">
-              <ScrewCasesPanel
-                cases={gameState.cases}
-                activeCaseSlots={gameState.level.activeCaseSlots}
-                storage={gameState.storage}
-                storageCapacity={gameState.storageCapacity}
-                showSymbols={save.settings.showSymbolsOnBoard}
-                highlightZone={
-                  activeTutorial?.highlightTarget === 'cases'
-                    ? 'cases'
-                    : activeTutorial?.highlightTarget === 'tray'
-                    ? 'tray'
-                    : null
-                }
-              />
-            </div>
+          <div className="relative z-10 w-full h-full p-1 sm:p-1.5 flex flex-col items-stretch gap-1 sm:gap-1.5 overflow-hidden">
+            {/* Top Horizontal Screw Cases Bar */}
+            <CasesTopBar
+              cases={gameState.cases}
+              activeCaseSlots={gameState.level.activeCaseSlots}
+              showSymbols={save.settings.showSymbolsOnBoard}
+              highlighted={activeTutorial?.highlightTarget === 'cases'}
+            />
 
-            <main className="flex-1 min-w-0 h-full flex items-center justify-center relative">
+            {/* Main Puzzle Board — occupies the majority of tablet screen area */}
+            <main className="flex-1 min-h-0 min-w-0 w-full flex items-center justify-center relative">
               <PuzzleBoard
                 state={gameState}
                 zoom={zoom}
@@ -821,7 +814,7 @@ export default function App() {
 
               {/* Pause Overlay for Timed Puzzles */}
               {isPaused && (
-                <div className="absolute inset-0 z-40 rounded-[28px] bg-[#3a1f0c]/75 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="absolute inset-0 z-40 rounded-[20px] bg-[#3a1f0c]/75 backdrop-blur-xs flex items-center justify-center p-4">
                   <div className="wood-card animate-pop-in rounded-3xl p-6 max-w-xs w-full flex flex-col items-center gap-3 text-center">
                     <h2 className="font-display font-bold text-[#4a2c16] text-2xl">
                       Timer Paused
@@ -839,10 +832,13 @@ export default function App() {
               )}
             </main>
 
-            <div className="w-[116px] sm:w-[134px] lg:w-[148px] shrink-0 h-full">
-              <ControlsPanel
+            {/* Bottom Horizontal Dock: Level, Tray, Hints/Power-Ups & Restart */}
+            <footer
+              aria-label="Level info, tray, hints and restart controls"
+              className="w-full shrink-0 flex items-center justify-between gap-1.5 overflow-x-auto pb-0.5"
+            >
+              <LevelInfoCard
                 levelNumber={gameState.level.number}
-                levelTitle={gameState.level.title}
                 mode={gameState.level.mode}
                 difficulty={gameState.level.difficulty}
                 coins={save.coins}
@@ -851,18 +847,6 @@ export default function App() {
                 timeLeftSeconds={timeLeftSeconds}
                 isPaused={isPaused}
                 onTogglePause={() => setIsPaused((p) => !p)}
-                powerUps={save.powerUps}
-                canUndo={gameState.undoStack.length > 0}
-                canAddSlot={gameState.storageCapacity < 6}
-                hintsDisabled={Boolean(gameState.level.challengeRule?.noHints)}
-                zoom={zoom}
-                onZoomChange={setZoom}
-                onHint={handleHint}
-                onUndo={handleUndo}
-                onRestart={handleRestart}
-                onExtraSlot={handleExtraSlot}
-                onMagnet={handleMagnet}
-                onPanelPreview={handlePanelPreview}
                 onOpenSettings={() => {
                   audioManager.playButton();
                   setShowSettings(true);
@@ -872,7 +856,33 @@ export default function App() {
                   setScreen('menu');
                 }}
               />
-            </div>
+
+              <StorageTrayCard
+                storage={gameState.storage}
+                storageCapacity={gameState.storageCapacity}
+                showSymbols={save.settings.showSymbolsOnBoard}
+                highlighted={activeTutorial?.highlightTarget === 'tray'}
+              />
+
+              <HintsPowerUpsCard
+                coins={save.coins}
+                powerUps={save.powerUps}
+                canUndo={gameState.undoStack.length > 0}
+                canAddSlot={gameState.storageCapacity < 6}
+                hintsDisabled={Boolean(gameState.level.challengeRule?.noHints)}
+                onHint={handleHint}
+                onUndo={handleUndo}
+                onExtraSlot={handleExtraSlot}
+                onMagnet={handleMagnet}
+                onPanelPreview={handlePanelPreview}
+              />
+
+              <ZoomRestartCard
+                zoom={zoom}
+                onZoomChange={setZoom}
+                onRestart={handleRestart}
+              />
+            </footer>
           </div>
 
           {gameState.status === 'won' && (

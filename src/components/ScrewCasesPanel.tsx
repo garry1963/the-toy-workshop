@@ -3,22 +3,22 @@ import { SCREW_COLORS } from '../game/constants';
 import { ScrewCase, StoredScrew } from '../game/types';
 import { ScrewSymbolIcon, ScrewToken } from './ScrewSymbol';
 
-interface ScrewCasesPanelProps {
+interface CasesTopBarProps {
   cases: ScrewCase[];
   activeCaseSlots: number;
-  storage: StoredScrew[];
-  storageCapacity: number;
   showSymbols: boolean;
-  highlightZone?: 'cases' | 'tray' | null;
+  highlighted?: boolean;
 }
 
-export const ScrewCasesPanel: React.FC<ScrewCasesPanelProps> = ({
+/**
+ * Slim horizontal Screw Cases dock anchored at the top edge of the screen
+ * so the central puzzle board keeps maximum tablet width and height.
+ */
+export const CasesTopBar: React.FC<CasesTopBarProps> = ({
   cases,
   activeCaseSlots,
-  storage,
-  storageCapacity,
   showSymbols,
-  highlightZone,
+  highlighted = false,
 }) => {
   const openBySlot = new Map<number, ScrewCase>();
   cases.forEach((c) => {
@@ -27,103 +27,101 @@ export const ScrewCasesPanel: React.FC<ScrewCasesPanelProps> = ({
     }
   });
 
-  const queuedCount = cases.filter((c) => c.status === 'queued').length;
+  const queuedCases = cases.filter((c) => c.status === 'queued');
   const completedCount = cases.filter((c) => c.status === 'closed').length;
-  const isTrayAlmostFull = storage.length >= storageCapacity - 1;
-  const isTrayFull = storage.length >= storageCapacity;
 
   return (
-    <aside
-      className="flex flex-col justify-between gap-1.5 h-full w-full select-none overflow-y-auto overflow-x-hidden"
-      aria-label="Screw cases and storage tray"
+    <header
+      aria-label="Active screw cases"
+      className={`wood-card w-full rounded-2xl px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto select-none shrink-0 transition-shadow ${
+        highlighted ? 'ring-4 ring-amber-400/90' : ''
+      }`}
     >
-      {/* Active Screw Cases */}
-      <div
-        className={`wood-card rounded-2xl p-1.5 sm:p-2 flex flex-col gap-1.5 transition-shadow ${
-          highlightZone === 'cases' ? 'ring-4 ring-amber-400/90' : ''
-        }`}
-      >
-        <div className="flex items-baseline justify-between px-0.5">
-          <h2 className="font-display font-bold text-[#4a2c16] text-xs sm:text-[13px] leading-none">
-            Cases
-          </h2>
-          <span className="text-[10px] font-bold text-[#8a5d34] tabular-nums">
-            {completedCount}/{cases.length}
-          </span>
-        </div>
+      {/* Left progress badge */}
+      <div className="flex flex-col leading-none shrink-0 pr-2 border-r border-[#d7b589]">
+        <span className="font-display font-bold text-[#4a2c16] text-xs sm:text-sm whitespace-nowrap">
+          Cases
+        </span>
+        <span className="text-[10px] font-extrabold text-[#8a5d34] tabular-nums mt-0.5">
+          {completedCount}/{cases.length}
+        </span>
+      </div>
 
-        <div className="flex flex-col gap-1.5">
-          {Array.from({ length: activeCaseSlots }).map((_, slotIdx) => {
-            const sc = openBySlot.get(slotIdx);
-            if (!sc) {
-              return (
-                <div
-                  key={`empty-${slotIdx}`}
-                  className="h-[44px] sm:h-[48px] rounded-xl border-2 border-dashed border-[#c79d6c]/70 bg-[#ebd6b5]/55 flex items-center justify-center text-[10px] font-bold text-[#9c7244]"
-                >
-                  Done
-                </div>
-              );
-            }
-
-            const meta = SCREW_COLORS[sc.color];
+      {/* Horizontal active screw cases row */}
+      <div className="flex items-center justify-center gap-1.5 sm:gap-2 flex-1 min-w-0">
+        {Array.from({ length: activeCaseSlots }).map((_, slotIdx) => {
+          const sc = openBySlot.get(slotIdx);
+          if (!sc) {
             return (
               <div
-                key={sc.id}
-                className="animate-lid-bounce relative rounded-xl p-1.5 transition-transform"
+                key={`empty-${slotIdx}`}
+                className="h-[44px] min-w-[116px] sm:min-w-[138px] rounded-xl border-2 border-dashed border-[#c79d6c]/70 bg-[#ebd6b5]/55 flex items-center justify-center text-[11px] font-bold text-[#9c7244] shrink-0"
+              >
+                Done
+              </div>
+            );
+          }
+
+          const meta = SCREW_COLORS[sc.color];
+          return (
+            <div
+              key={sc.id}
+              className="animate-lid-bounce relative rounded-xl px-2 py-1 flex items-center gap-2 min-w-[134px] sm:min-w-[164px] shrink-0"
+              style={{
+                background: `linear-gradient(180deg, ${meta.caseBg} 0%, #fffaf0 100%)`,
+                border: `2.5px solid ${meta.rim}`,
+                boxShadow:
+                  'inset 0 2px 0 rgba(255,255,255,0.88), 0 3px 6px rgba(74,44,22,0.16)',
+              }}
+            >
+              {/* Color lid strip accent */}
+              <div
+                className="absolute -top-[3px] left-2.5 right-2.5 h-1.5 rounded-full opacity-95"
+                style={{ backgroundColor: meta.hex }}
+              />
+
+              {/* Crisp icon chip */}
+              <div
+                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 shadow-sm"
                 style={{
-                  background: `linear-gradient(180deg, ${meta.caseBg} 0%, #fffaf0 100%)`,
-                  border: `2px solid ${meta.rim}`,
-                  boxShadow: `inset 0 2px 0 rgba(255,255,255,0.85), 0 3px 6px rgba(74,44,22,0.16)`,
+                  backgroundColor: meta.hex,
+                  border: `2px solid ${meta.dark}`,
                 }}
               >
-                {/* Hinged Case Lid Strip */}
-                <div
-                  className="absolute -top-1 left-2.5 right-2.5 h-1.5 rounded-full opacity-90"
-                  style={{ backgroundColor: meta.hex }}
-                />
+                <ScrewSymbolIcon color={sc.color} size={18} strokeWidth={2.6} />
+              </div>
 
-                <div className="flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <div
-                      className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 shadow-sm"
-                      style={{
-                        backgroundColor: meta.hex,
-                        border: `1.5px solid ${meta.dark}`,
-                      }}
-                    >
-                      <ScrewSymbolIcon color={sc.color} size={13} />
-                    </div>
-                    <div className="min-w-0 leading-tight">
-                      <div className="text-[11px] font-extrabold text-[#4a2c16] truncate leading-tight">
-                        {meta.name}
-                      </div>
-                      <div className="text-[9.5px] font-bold text-[#7d522c] tabular-nums leading-tight">
-                        {sc.filled}/{sc.capacity}
-                      </div>
-                    </div>
-                  </div>
+              {/* Label + socket row */}
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <div className="flex items-baseline justify-between gap-2 leading-none">
+                  <span className="text-[11px] font-extrabold text-[#4a2c16] truncate">
+                    {meta.name}
+                  </span>
+                  <span className="text-[10px] font-bold text-[#7d522c] tabular-nums shrink-0">
+                    {sc.filled}/{sc.capacity}
+                  </span>
                 </div>
 
-                {/* Slot Sockets */}
-                <div className="flex items-center gap-1 mt-1 pl-0.5">
+                <div className="flex items-center gap-1">
                   {Array.from({ length: sc.capacity }).map((__, i) => {
                     const isFilled = i < sc.filled;
                     return (
                       <div
                         key={i}
-                        className="w-5 h-5 sm:w-[22px] sm:h-[22px] rounded-full flex items-center justify-center transition-transform"
+                        className="w-[22px] h-[22px] sm:w-6 sm:h-6 rounded-full flex items-center justify-center"
                         style={{
                           background: isFilled ? 'transparent' : 'rgba(74,44,22,0.12)',
-                          boxShadow: isFilled ? 'none' : 'inset 0 2px 3px rgba(74,44,22,0.28)',
-                          border: isFilled ? 'none' : `1.5px dashed ${meta.rim}88`,
+                          boxShadow: isFilled
+                            ? 'none'
+                            : 'inset 0 2px 3px rgba(74,44,22,0.32)',
+                          border: isFilled ? 'none' : `1.5px dashed ${meta.rim}aa`,
                         }}
                       >
                         {isFilled && (
                           <div className="animate-case-fly-in">
                             <ScrewToken
                               color={sc.color}
-                              size={20}
+                              size={21}
                               showSymbol={showSymbols}
                             />
                           </div>
@@ -133,101 +131,118 @@ export const ScrewCasesPanel: React.FC<ScrewCasesPanelProps> = ({
                   })}
                 </div>
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
+      </div>
 
-        {queuedCount > 0 && (
-          <div className="flex items-center justify-between pt-1 border-t border-[#d7b589] text-[10px] font-bold text-[#7d522c] px-0.5">
-            <span>Next</span>
-            <div className="flex items-center gap-1">
-              {cases
-                .filter((c) => c.status === 'queued')
-                .slice(0, 4)
-                .map((q) => (
-                  <span
-                    key={q.id}
-                    className="w-3 h-3 rounded-full border border-[#4a2c16]/40 shadow-sm"
-                    style={{ backgroundColor: SCREW_COLORS[q.color].hex }}
-                    title={SCREW_COLORS[q.color].name}
+      {/* Upcoming queue dots */}
+      <div className="flex flex-col items-end justify-center leading-none shrink-0 pl-2 border-l border-[#d7b589] min-w-[54px]">
+        <span className="text-[10px] font-bold text-[#7d522c] whitespace-nowrap">
+          {queuedCases.length > 0 ? 'Next' : 'Queue'}
+        </span>
+        <div className="flex items-center gap-1 mt-1">
+          {queuedCases.slice(0, 4).map((q) => (
+            <span
+              key={q.id}
+              className="w-3.5 h-3.5 rounded-full border-[1.5px] border-[#4a2c16]/65 shadow-sm flex items-center justify-center"
+              style={{ backgroundColor: SCREW_COLORS[q.color].hex }}
+              title={SCREW_COLORS[q.color].name}
+            >
+              {showSymbols && <ScrewSymbolIcon color={q.color} size={8} strokeWidth={1.6} />}
+            </span>
+          ))}
+          {queuedCases.length > 4 && (
+            <span className="text-[9.5px] font-extrabold text-[#4a2c16] tabular-nums">
+              +{queuedCases.length - 4}
+            </span>
+          )}
+          {queuedCases.length === 0 && (
+            <span className="text-[9.5px] font-bold text-[#9c7244]">—</span>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+};
+
+interface StorageTrayCardProps {
+  storage: StoredScrew[];
+  storageCapacity: number;
+  showSymbols: boolean;
+  highlighted?: boolean;
+}
+
+/**
+ * Compact horizontal wooden storage tray card positioned in the bottom dock.
+ */
+export const StorageTrayCard: React.FC<StorageTrayCardProps> = ({
+  storage,
+  storageCapacity,
+  showSymbols,
+  highlighted = false,
+}) => {
+  const isTrayAlmostFull = storage.length >= storageCapacity - 1;
+  const isTrayFull = storage.length >= storageCapacity;
+
+  return (
+    <div
+      aria-label="Temporary storage tray"
+      className={`wood-card rounded-2xl px-2 py-1.5 flex items-center gap-2 shrink-0 select-none transition-all ${
+        isTrayFull
+          ? 'ring-4 ring-red-500/85'
+          : isTrayAlmostFull
+          ? 'ring-2 ring-amber-500/85'
+          : ''
+      } ${highlighted ? 'ring-4 ring-amber-400' : ''}`}
+    >
+      <div className="flex flex-col leading-none shrink-0">
+        <span className="font-display font-bold text-[#4a2c16] text-xs whitespace-nowrap">
+          Tray
+        </span>
+        <span
+          className={`text-[10px] font-extrabold tabular-nums mt-0.5 ${
+            isTrayFull ? 'text-red-600' : isTrayAlmostFull ? 'text-amber-700' : 'text-[#8a5d34]'
+          }`}
+        >
+          {storage.length}/{storageCapacity}
+        </span>
+      </div>
+
+      <div
+        className="rounded-xl px-1.5 py-1 flex items-center gap-1"
+        style={{
+          background: 'linear-gradient(180deg, #9d6839 0%, #b57c47 100%)',
+          boxShadow: 'inset 0 3px 6px rgba(48,25,8,0.45)',
+          border: '2px solid #75461e',
+        }}
+      >
+        {Array.from({ length: storageCapacity }).map((_, idx) => {
+          const item = storage[idx];
+          return (
+            <div
+              key={idx}
+              className="w-8 h-8 sm:w-[34px] sm:h-[34px] rounded-full flex items-center justify-center relative shrink-0"
+              style={{
+                background: 'radial-gradient(circle at 50% 60%, #5b371b 0%, #3d220e 100%)',
+                boxShadow:
+                  'inset 0 2px 4px rgba(0,0,0,0.58), 0 1px 0 rgba(255,220,175,0.35)',
+              }}
+            >
+              {item && (
+                <div className="animate-case-fly-in">
+                  <ScrewToken
+                    color={item.color}
+                    size={28}
+                    special={item.special}
+                    showSymbol={showSymbols}
                   />
-                ))}
-              {queuedCount > 4 && (
-                <span className="text-[9.5px] font-extrabold tabular-nums">+{queuedCount - 4}</span>
+                </div>
               )}
             </div>
-          </div>
-        )}
+          );
+        })}
       </div>
-
-      {/* Temporary Storage Tray */}
-      <div
-        className={`wood-card rounded-2xl p-1.5 sm:p-2 flex flex-col gap-1.5 transition-all ${
-          isTrayFull
-            ? 'ring-4 ring-red-500/80'
-            : isTrayAlmostFull
-            ? 'ring-2 ring-amber-500/80'
-            : ''
-        } ${highlightZone === 'tray' ? 'ring-4 ring-amber-400' : ''}`}
-      >
-        <div className="flex items-baseline justify-between px-0.5">
-          <h2 className="font-display font-bold text-[#4a2c16] text-xs leading-none">
-            Tray
-          </h2>
-          <span
-            className={`text-[10px] font-extrabold tabular-nums ${
-              isTrayFull ? 'text-red-600' : isTrayAlmostFull ? 'text-amber-700' : 'text-[#8a5d34]'
-            }`}
-          >
-            {storage.length}/{storageCapacity}
-          </span>
-        </div>
-
-        <div
-          className="rounded-xl p-1.5 grid grid-cols-3 gap-1 place-items-center"
-          style={{
-            background: 'linear-gradient(180deg, #9d6839 0%, #b57c47 100%)',
-            boxShadow: 'inset 0 3px 6px rgba(48,25,8,0.45)',
-            border: '2px solid #75461e',
-          }}
-        >
-          {Array.from({ length: storageCapacity }).map((_, idx) => {
-            const item = storage[idx];
-            return (
-              <div
-                key={idx}
-                className="w-8 h-8 rounded-full flex items-center justify-center relative"
-                style={{
-                  background: 'radial-gradient(circle at 50% 60%, #5b371b 0%, #3d220e 100%)',
-                  boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.55), 0 1px 0 rgba(255,220,175,0.35)',
-                }}
-              >
-                {item && (
-                  <div className="animate-case-fly-in">
-                    <ScrewToken
-                      color={item.color}
-                      size={26}
-                      special={item.special}
-                      showSymbol={showSymbols}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {isTrayFull && (
-          <p className="text-[9.5px] leading-tight text-red-700 text-center font-bold">
-            Full! Undo or +1 Slot
-          </p>
-        )}
-        {!isTrayFull && isTrayAlmostFull && (
-          <p className="text-[9.5px] leading-tight text-amber-800 text-center font-semibold">
-            1 slot left
-          </p>
-        )}
-      </div>
-    </aside>
+    </div>
   );
 };

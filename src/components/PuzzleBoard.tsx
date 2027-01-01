@@ -100,7 +100,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
   const revealRatio = totalPanelsCount > 0 ? 1 - activePanelsCount / totalPanelsCount : 1;
 
   // Exact proportional scale factor from 1000x760 board coordinates to rendered pixels
-  const innerBoardW = boardSize.w > 0 ? Math.max(200, boardSize.w - 16) : 820;
+  const innerBoardW = boardSize.w > 0 ? Math.max(200, boardSize.w - 12) : 860;
   const boardScale = innerBoardW / BOARD_WIDTH;
 
   // Sort panels bottom-to-top so SVG painter's algorithm matches exact accessibility layer order
@@ -124,7 +124,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     >
       {/* Main Wooden Board Frame — fills maximum available viewport space at 1000:760 ratio */}
       <div
-        className="wood-frame relative rounded-[22px] p-1.5 sm:p-2 flex items-center justify-center overflow-hidden"
+        className="wood-frame relative rounded-[20px] p-1 sm:p-1.5 flex items-center justify-center overflow-hidden"
         style={
           boardSize.w > 0
             ? { width: `${boardSize.w}px`, height: `${boardSize.h}px` }
@@ -133,7 +133,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
       >
         {/* Inner Recessed Toy Box Cavity */}
         <div
-          className="relative w-full h-full rounded-[16px] overflow-hidden"
+          className="relative w-full h-full rounded-[15px] overflow-hidden"
           style={{
             background:
               'radial-gradient(circle at 50% 42%, #fff8eb 0%, #f1dcb8 58%, #dfc092 100%)',
@@ -430,7 +430,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                         isBlockedShake ? 'animate-blocked-shake' : ''
                       } ${isUnscrewing ? 'animate-unscrew-head pointer-events-none' : ''} ${
                         isFree && !isUnscrewing ? 'hover:scale-110 active:scale-95' : ''
-                      } ${!isFree && !isUnscrewing ? 'opacity-65' : ''}`}
+                      } ${!isFree && !isUnscrewing ? 'opacity-78' : ''}`}
                       style={
                         {
                           left: `${leftPct}%`,
@@ -441,13 +441,13 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                           '--unscrew-ms': `${unscrewMs}ms`,
                           filter: isFree || isUnscrewing || isPreviewActive
                             ? 'none'
-                            : 'brightness(0.76) saturate(0.72)',
+                            : 'brightness(0.84) saturate(0.82)',
                         } as React.CSSProperties
                       }
                     >
                       {/* Subtle ring showing free screw with matching open case (only when enabled in Settings) */}
                       {glowingScrews && isFree && hasMatchingOpenCase && !isHint && !isUnscrewing && (
-                        <span className="absolute inset-0 rounded-full border-[3px] border-white/85 pointer-events-none animate-screw-pulse" />
+                        <span className="absolute inset-0 rounded-full border-[3px] border-white/90 pointer-events-none animate-screw-pulse" />
                       )}
 
                       {/* Bright Hint Ring */}
@@ -455,20 +455,20 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                         <span className="absolute inset-[-4px] rounded-full border-[4px] border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.95)] pointer-events-none animate-hint-glow" />
                       )}
 
-                      {/* Recessed washer socket ring */}
+                      {/* Crisp contrasting washer socket ring so screw pops sharply off painted wood */}
                       <div
-                        className="rounded-full p-[3px] flex items-center justify-center"
+                        className="rounded-full p-[2.5px] flex items-center justify-center"
                         style={{
                           background: isUnscrewing
-                            ? 'rgba(255,255,255,0.6)'
+                            ? 'rgba(255,250,235,0.92)'
                             : isFree
-                            ? 'rgba(255,255,255,0.42)'
-                            : 'rgba(48,25,10,0.28)',
+                            ? 'rgba(255,252,245,0.82)'
+                            : 'rgba(38,20,8,0.42)',
                           boxShadow: isUnscrewing
-                            ? '0 10px 18px rgba(45,22,8,0.48)'
+                            ? '0 10px 18px rgba(32,14,4,0.52)'
                             : isFree
-                            ? '0 4px 10px rgba(45,22,8,0.4)'
-                            : 'inset 0 2px 4px rgba(0,0,0,0.42)',
+                            ? '0 0 0 1.5px rgba(48,24,8,0.55), 0 4px 10px rgba(32,14,4,0.45)'
+                            : 'inset 0 2px 4px rgba(0,0,0,0.48)',
                         }}
                       >
                         <ScrewToken
