@@ -92,14 +92,15 @@ class WorkshopAudioManager {
     this.playTone(540, 0.065, 'triangle', 0.12, 620);
   }
 
-  playScrewTurn() {
-    this.vibrate([10, 28, 12]);
-    // 3 tactile rising ratchet turns as the screw backs out of wood
-    this.playTone(230, 0.048, 'triangle', 0.14, 310, 0.0);
-    this.playTone(305, 0.052, 'triangle', 0.15, 415, 0.1);
-    this.playTone(405, 0.055, 'triangle', 0.16, 540, 0.21);
-    // Soft metallic pop as the screw tip clears the hole
-    this.playTone(620, 0.085, 'sine', 0.14, 880, 0.31);
+  playScrewTurn(durationMs = 200) {
+    this.vibrate([8, 18, 10]);
+    const scale = Math.max(0.55, Math.min(1.6, durationMs / 210));
+    // 3 crisp rising ratchet turns synced to the spin animation
+    this.playTone(230, 0.04, 'triangle', 0.14, 310, 0.0);
+    this.playTone(305, 0.042, 'triangle', 0.15, 415, 0.055 * scale);
+    this.playTone(405, 0.045, 'triangle', 0.16, 540, 0.115 * scale);
+    // Soft metallic pop right as the screw tip clears the hole
+    this.playTone(620, 0.075, 'sine', 0.14, 880, 0.175 * scale);
   }
 
   playScrewCrack() {
@@ -140,8 +141,8 @@ class WorkshopAudioManager {
   playPanelSwing() {
     this.vibrate(14);
     // Quick wooden hinge pivot creak + soft pendulum settle knock
-    this.playTone(290, 0.12, 'triangle', 0.12, 195, 0.02);
-    this.playTone(165, 0.11, 'sine', 0.11, 130, 0.34);
+    this.playTone(290, 0.1, 'triangle', 0.12, 195, 0.01);
+    this.playTone(165, 0.09, 'sine', 0.11, 130, 0.22);
   }
 
   playGoldenCoin() {

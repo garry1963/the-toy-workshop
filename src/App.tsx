@@ -32,7 +32,7 @@ import {
   getTimedPuzzleLevel,
   getWeeklyPuzzleLevel,
 } from './game/LevelManager';
-import { createDefaultSave, loadSaveData, persistSaveData, resetAllProgress } from './game/SaveManager';
+import { createDefaultSave, loadSaveData, persistSaveData, resetAllProgress, schedulePersistSaveData } from './game/SaveManager';
 import {
   BankPuzzleRecord,
   ChallengeRule,
@@ -57,6 +57,7 @@ interface FlyingEffect {
   fromY: number;
   dxPx: number;
   dyPx: number;
+  durationMs: number;
 }
 
 function getYesterdayDateKey(): string {
@@ -87,8 +88,17 @@ export default function App() {
   const [tutorialIdx, setTutorialIdx] = useState(0);
 
   const busyRef = useRef(false);
+  const unscrewTimerRef = useRef<number | null>(null);
   const todayInfo = getDailyPuzzleLevel();
   const dailyCompletedToday = save.dailyCompletedDates.includes(todayInfo.dateKey);
+
+  useEffect(() => {
+    return () => {
+      if (unscrewTimerRef.current !== null) {
+        window.clearTimeout(unscrewTimerRef.current);
+      }
+    };
+  }, []);
 
   // Load persisted progress on mount
   useEffect(() => {
@@ -107,7 +117,15 @@ export default function App() {
   const commitSave = useCallback((updater: (prev: SaveData) => SaveData) => {
     setSave((prev) => {
       const next = updater(prev);
-      persistSaveData(next);
+      void persistSaveData(next);
+      return next;
+    });
+  }, []);
+
+  const scheduleCommitSave = useCallback((updater: (prev: SaveData) => SaveData) => {
+    setSave((prev) => {
+      const next = updater(prev);
+      schedulePersistSaveData(next, 500);
       return next;
     });
   }, []);
@@ -155,6 +173,11 @@ export default function App() {
   const startLevel = useCallback(
     (level: LevelDefinition) => {
       audioManager.playButton();
+      if (unscrewTimerRef.current !== null) {
+        window.clearTimeout(unscrewTimerRef.current);
+        unscrewTimerRef.current = null;
+      }
+      busyRef.current = false;
       const alreadyOwned = save.unlockedToyIds.includes(level.toyId);
       setGameState(initLevelState(level, alreadyOwned));
       setZoom(1);
@@ -433,17 +456,28 @@ export default function App() {
 
       if (outcome.result === 'removed-to-case' || outcome.result === 'removed-to-storage') {
         busyRef.current = true;
-        audioManager.playScrewTurn();
-        setUnscrewingId(screwId);
 
         const spinDelay =
           save.settings.animationSpeed === 'fast'
-            ? 240
+            ? 130
             : save.settings.animationSpeed === 'slow'
-            ? 660
-            : 440;
+            ? 320
+            : 200;
+        const flyDurationMs =
+          save.settings.animationSpeed === 'fast'
+            ? 210
+            : save.settings.animationSpeed === 'slow'
+            ? 420
+            : 290;
 
-        window.setTimeout(() => {
+        audioManager.playScrewTurn(spinDelay);
+        setUnscrewingId(screwId);
+
+        if (unscrewTimerRef.current !== null) {
+          window.clearTimeout(unscrewTimerRef.current);
+        }
+        unscrewTimerRef.current = window.setTimeout(() => {
+          unscrewTimerRef.current = null;
           setUnscrewingId(null);
 
           const flyId = `fly-${Date.now()}-${screwId}`;
@@ -466,12 +500,13 @@ export default function App() {
               fromY,
               dxPx,
               dyPx,
+              durationMs: flyDurationMs,
             },
           ]);
 
           window.setTimeout(() => {
             setFlyingScrews((prev) => prev.filter((f) => f.id !== flyId));
-          }, 420);
+          }, flyDurationMs + 40);
 
           if (outcome.screw?.special === 'golden') {
             audioManager.playGoldenCoin();
@@ -482,36 +517,37 @@ export default function App() {
           }
 
           if (outcome.state.lastCompletedCaseIds.length > 0) {
-            window.setTimeout(() => audioManager.playCaseClose(), 120);
+            window.setTimeout(() => audioManager.playCaseClose(), 100);
           }
 
           if (outcome.state.lastReleasedPanelIds.length > 0) {
-            window.setTimeout(() => audioManager.playPanelRelease(), 90);
+            audioManager.playPanelRelease();
           } else if (outcome.state.lastSwungPanelIds.length > 0) {
-            window.setTimeout(() => audioManager.playPanelSwing(), 80);
+            audioManager.playPanelSwing();
           }
 
           const releasedCount = outcome.state.lastReleasedPanelIds.length;
           const isGolden = outcome.screw?.special === 'golden' ? 1 : 0;
-          commitSave((prev) => ({
+
+          setGameState(outcome.state);
+          busyRef.current = false;
+
+          scheduleCommitSave((prev) => ({
             ...prev,
             totalScrewsRemoved: prev.totalScrewsRemoved + 1,
             panelsReleasedTotal: prev.panelsReleasedTotal + releasedCount,
             goldenScrewsRemoved: prev.goldenScrewsRemoved + isGolden,
           }));
 
-          setGameState(outcome.state);
-          busyRef.current = false;
-
           if (outcome.state.status === 'won') {
-            window.setTimeout(() => handleLevelWon(outcome.state), 420);
+            window.setTimeout(() => handleLevelWon(outcome.state), 340);
           } else if (outcome.state.status === 'lost') {
             audioManager.playFail();
           }
         }, spinDelay);
       }
     },
-    [gameState, isPaused, save.settings.animationSpeed, commitSave, handleLevelWon]
+    [gameState, isPaused, save.settings.animationSpeed, scheduleCommitSave, handleLevelWon]
   );
 
   const handleHint = () => {

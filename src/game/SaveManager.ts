@@ -35,9 +35,15 @@ export function createDefaultSave(): SaveData {
   };
 }
 
+let cachedDbPromise: Promise<IDBDatabase | null> | null = null;
+let pendingSaveTimer: number | null = null;
+let pendingSavePayload: SaveData | null = null;
+let flushListenerAttached = false;
+
 function openDatabase(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
+  if (cachedDbPromise) return cachedDbPromise;
+  cachedDbPromise = new Promise((resolve) => {
     try {
       const req = indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -47,11 +53,16 @@ function openDatabase(): Promise<IDBDatabase | null> {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onerror = () => {
+        cachedDbPromise = null;
+        resolve(null);
+      };
     } catch {
+      cachedDbPromise = null;
       resolve(null);
     }
   });
+  return cachedDbPromise;
 }
 
 function mergeWithDefaults(parsed: Partial<SaveData>): SaveData {
@@ -109,7 +120,13 @@ export async function loadSaveData(): Promise<SaveData> {
 }
 
 export async function persistSaveData(save: SaveData): Promise<void> {
-  // Sync localStorage immediately for instant crash-safe saves
+  if (pendingSaveTimer !== null) {
+    window.clearTimeout(pendingSaveTimer);
+    pendingSaveTimer = null;
+  }
+  pendingSavePayload = null;
+
+  // Sync localStorage immediately for crash-safe saves
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
   } catch {
@@ -130,6 +147,36 @@ export async function persistSaveData(save: SaveData): Promise<void> {
       // Ignore IDB failures
     }
   }
+}
+
+function flushPendingSave() {
+  if (!pendingSavePayload) return;
+  const latest = pendingSavePayload;
+  void persistSaveData(latest);
+}
+
+/**
+ * Debounced non-blocking save for high-frequency screw taps so serialization
+ * never drops animation frames on tablet CPUs.
+ */
+export function schedulePersistSaveData(save: SaveData, delayMs = 500): void {
+  pendingSavePayload = save;
+  if (typeof window === 'undefined') return;
+  if (!flushListenerAttached) {
+    flushListenerAttached = true;
+    window.addEventListener('pagehide', flushPendingSave);
+  }
+  if (pendingSaveTimer !== null) {
+    window.clearTimeout(pendingSaveTimer);
+  }
+  pendingSaveTimer = window.setTimeout(() => {
+    pendingSaveTimer = null;
+    if (pendingSavePayload) {
+      const latest = pendingSavePayload;
+      pendingSavePayload = null;
+      void persistSaveData(latest);
+    }
+  }, delayMs);
 }
 
 export async function resetAllProgress(): Promise<SaveData> {

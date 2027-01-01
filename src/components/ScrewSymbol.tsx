@@ -179,7 +179,6 @@ export const ScrewToken: React.FC<ScrewTokenProps> = ({
             fontSize: size * 0.56,
             WebkitTextStroke: '1.5px rgba(24,12,4,0.72)',
             paintOrder: 'stroke fill',
-            filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.45))',
           }}
         >
           ?
@@ -197,7 +196,6 @@ export const ScrewToken: React.FC<ScrewTokenProps> = ({
             fontSize: size * 0.56,
             WebkitTextStroke: '1.5px rgba(24,12,4,0.72)',
             paintOrder: 'stroke fill',
-            filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.45))',
           }}
         >
           {challengeOrder}
@@ -207,7 +205,7 @@ export const ScrewToken: React.FC<ScrewTokenProps> = ({
           color={color}
           size={size * 0.58}
           strokeWidth={2.6}
-          className="relative drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.45)]"
+          className="relative"
         />
       ) : (
         <div
