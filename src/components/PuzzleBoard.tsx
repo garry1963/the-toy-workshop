@@ -169,10 +169,11 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
             {/* Mystery Toy Reveal Layer beneath panels */}
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
               <div
-                className="w-[74%] h-[74%] transition-all duration-500 ease-out flex items-center justify-center"
+                className="w-[74%] h-[74%] transition-[transform,opacity] duration-500 ease-out flex items-center justify-center"
                 style={{
-                  transform: `scale(${0.92 + revealRatio * 0.14})`,
+                  transform: `translateZ(0) scale(${0.92 + revealRatio * 0.14})`,
                   opacity: state.status === 'won' ? 1 : 0.72 + revealRatio * 0.28,
+                  willChange: 'transform, opacity',
                 }}
               >
                 <ToyArtwork
@@ -196,6 +197,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
             <svg
               viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`}
               className="absolute inset-0 w-full h-full pointer-events-none"
+              style={{ transform: 'translateZ(0)', willChange: 'transform' }}
               aria-hidden="true"
             >
               <defs>
@@ -214,9 +216,6 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                     fill="none"
                   />
                 </pattern>
-                <filter id="panelShadow" x="-15%" y="-15%" width="140%" height="140%">
-                  <feDropShadow dx="0" dy="9" stdDeviation="6" floodColor="#3b200c" floodOpacity="0.34" />
-                </filter>
               </defs>
 
               {sortedPanels.map((panel) => {
@@ -230,14 +229,28 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                 const hasSwingAnim = Boolean(
                   pivotScrew && panel.swingDeltaDeg && Math.abs(panel.swingDeltaDeg) >= 5 && panel.swingSeq
                 );
+                const swingFrom = -(panel.swingDeltaDeg || 0);
                 const swingMs =
-                  animationSpeed === 'fast' ? 420 : animationSpeed === 'slow' ? 920 : 680;
+                  animationSpeed === 'fast' ? 400 : animationSpeed === 'slow' ? 880 : 640;
 
                 const renderPanelBody = (tx: number, ty: number) => (
-                  <g
-                    transform={`translate(${tx}, ${ty}) rotate(${panel.rotation})`}
-                    filter={isReleased ? undefined : 'url(#panelShadow)'}
-                  >
+                  <g transform={`translate(${tx}, ${ty}) rotate(${panel.rotation})`}>
+                    {/* Lightweight GPU-friendly vector drop shadows (avoids costly SVG feDropShadow blur on tablets) */}
+                    {!isReleased && (
+                      <>
+                        <path
+                          d={pathD}
+                          fill="rgba(52, 26, 8, 0.14)"
+                          transform="translate(0, 17) scale(1.015)"
+                        />
+                        <path
+                          d={pathD}
+                          fill="rgba(52, 26, 8, 0.24)"
+                          transform="translate(0, 12)"
+                        />
+                      </>
+                    )}
+
                     {/* Extruded 2.5D wooden thickness bevel */}
                     <path
                       d={pathD}
@@ -305,6 +318,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                         : 'translate(0px, 0px) rotate(0deg) scale(1)',
                       transformBox: 'fill-box',
                       transformOrigin: 'center center',
+                      willChange: isReleased ? 'transform, opacity' : 'auto',
                       opacity,
                       transition: `transform ${animDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${animDurationMs}ms ease-out`,
                     }}
@@ -317,9 +331,12 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                           style={
                             hasSwingAnim
                               ? ({
-                                  '--swing-from': `${-(panel.swingDeltaDeg || 0)}deg`,
+                                  '--swing-0': `${swingFrom.toFixed(2)}deg`,
+                                  '--swing-1': `${(swingFrom * -0.22).toFixed(2)}deg`,
+                                  '--swing-2': `${(swingFrom * 0.1).toFixed(2)}deg`,
+                                  '--swing-3': `${(swingFrom * -0.04).toFixed(2)}deg`,
+                                  '--swing-4': `${(swingFrom * 0.015).toFixed(2)}deg`,
                                   '--swing-ms': `${swingMs}ms`,
-                                  transformOrigin: '0px 0px',
                                 } as React.CSSProperties)
                               : undefined
                           }
@@ -364,16 +381,18 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
 
                 return (
                   <React.Fragment key={screw.id}>
-                    {/* Soft detached cast shadow expanding on the panel as screw lifts out */}
+                    {/* Soft detached cast shadow expanding on the panel as screw lifts out (gradient avoids blur repaint) */}
                     {isUnscrewing && (
                       <div
-                        className="pointer-events-none absolute rounded-full bg-[#241205]/55 blur-[3px] animate-unscrew-shadow"
+                        className="pointer-events-none absolute rounded-full animate-unscrew-shadow"
                         style={
                           {
                             left: `${leftPct}%`,
                             top: `${topPct}%`,
-                            width: sizePx,
-                            height: sizePx,
+                            width: sizePx * 1.15,
+                            height: sizePx * 1.15,
+                            background:
+                              'radial-gradient(circle, rgba(36,18,5,0.52) 0%, rgba(36,18,5,0.22) 55%, rgba(36,18,5,0) 78%)',
                             zIndex: screw.layer * 10 + 18,
                             '--unscrew-ms': `${unscrewMs}ms`,
                           } as React.CSSProperties
@@ -426,7 +445,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                       type="button"
                       onClick={() => onTapScrew(screw.id)}
                       aria-label={`${screw.color} screw ${isFree ? 'free' : 'blocked'}`}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center transition-all duration-150 ${
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center transition-transform duration-150 ease-out ${
                         isBlockedShake ? 'animate-blocked-shake' : ''
                       } ${isUnscrewing ? 'animate-unscrew-head pointer-events-none' : ''} ${
                         isFree && !isUnscrewing ? 'hover:scale-110 active:scale-95' : ''
@@ -487,7 +506,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
                     {/* Animated miniature wooden screwdriver twisting the screw out */}
                     {isUnscrewing && (
                       <div
-                        className="pointer-events-none absolute animate-screwdriver-engage drop-shadow-xl"
+                        className="pointer-events-none absolute animate-screwdriver-engage"
                         style={
                           {
                             left: `${leftPct}%`,

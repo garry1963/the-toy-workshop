@@ -136,29 +136,32 @@ export const CasesTopBar: React.FC<CasesTopBarProps> = ({
         })}
       </div>
 
-      {/* Upcoming queue dots */}
-      <div className="flex flex-col items-end justify-center leading-none shrink-0 pl-2.5 border-l border-[#d7b589] min-w-[66px]">
-        <span className="text-[11px] font-bold text-[#7d522c] whitespace-nowrap">
+      {/* Upcoming queue icons — enlarged for instant tablet visibility */}
+      <div className="flex flex-col items-end justify-center leading-none shrink-0 pl-2.5 border-l border-[#d7b589] min-w-[92px]">
+        <span className="text-[11px] font-extrabold text-[#6b4322] whitespace-nowrap">
           {queuedCases.length > 0 ? 'Next' : 'Queue'}
         </span>
-        <div className="flex items-center gap-1 mt-1">
+        <div className="flex items-center gap-1.5 mt-1">
           {queuedCases.slice(0, 4).map((q) => (
             <span
               key={q.id}
-              className="w-4 h-4 rounded-full border-[1.5px] border-[#4a2c16]/65 shadow-sm flex items-center justify-center"
-              style={{ backgroundColor: SCREW_COLORS[q.color].hex }}
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border-2 border-[#4a2c16]/80 shadow-sm flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: SCREW_COLORS[q.color].hex,
+                boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,0.45), 0 2px 3px rgba(48,24,8,0.22)',
+              }}
               title={SCREW_COLORS[q.color].name}
             >
-              {showSymbols && <ScrewSymbolIcon color={q.color} size={10} strokeWidth={1.8} />}
+              {showSymbols && <ScrewSymbolIcon color={q.color} size={18} strokeWidth={2.5} />}
             </span>
           ))}
           {queuedCases.length > 4 && (
-            <span className="text-[10px] font-extrabold text-[#4a2c16] tabular-nums">
+            <span className="text-xs font-extrabold text-[#4a2c16] tabular-nums pl-0.5">
               +{queuedCases.length - 4}
             </span>
           )}
           {queuedCases.length === 0 && (
-            <span className="text-[10px] font-bold text-[#9c7244]">—</span>
+            <span className="text-xs font-bold text-[#9c7244]">—</span>
           )}
         </div>
       </div>
