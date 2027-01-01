@@ -452,8 +452,8 @@ export default function App() {
           const targetXPct =
             outcome.result === 'removed-to-case'
               ? 24 + (outcome.targetSlotIndex || 0) * 18
-              : 42;
-          const targetYPct = outcome.result === 'removed-to-case' ? -12 : 112;
+              : 50;
+          const targetYPct = outcome.result === 'removed-to-case' ? -18 : -6;
           const dxPx = Math.round((targetXPct - fromX) * 6.2);
           const dyPx = Math.round((targetYPct - fromY) * 5.2);
 
@@ -783,14 +783,23 @@ export default function App() {
             }}
           />
 
-          <div className="relative z-10 w-full h-full p-1 sm:p-1.5 flex flex-col items-stretch gap-1 sm:gap-1.5 overflow-hidden">
-            {/* Top Horizontal Screw Cases Bar */}
-            <CasesTopBar
-              cases={gameState.cases}
-              activeCaseSlots={gameState.level.activeCaseSlots}
-              showSymbols={save.settings.showSymbolsOnBoard}
-              highlighted={activeTutorial?.highlightTarget === 'cases'}
-            />
+          <div className="relative z-10 w-full h-full p-1.5 sm:p-2 flex flex-col items-stretch gap-1.5 overflow-hidden">
+            {/* Top Header Stack: Cases Bar + Storage Tray Directly Below */}
+            <header className="w-full shrink-0 flex flex-col items-center gap-1.5">
+              <CasesTopBar
+                cases={gameState.cases}
+                activeCaseSlots={gameState.level.activeCaseSlots}
+                showSymbols={save.settings.showSymbolsOnBoard}
+                highlighted={activeTutorial?.highlightTarget === 'cases'}
+              />
+
+              <StorageTrayCard
+                storage={gameState.storage}
+                storageCapacity={gameState.storageCapacity}
+                showSymbols={save.settings.showSymbolsOnBoard}
+                highlighted={activeTutorial?.highlightTarget === 'tray'}
+              />
+            </header>
 
             {/* Main Puzzle Board — occupies the majority of tablet screen area */}
             <main className="flex-1 min-h-0 min-w-0 w-full flex items-center justify-center relative">
@@ -832,10 +841,10 @@ export default function App() {
               )}
             </main>
 
-            {/* Bottom Horizontal Dock: Level, Tray, Hints/Power-Ups & Restart */}
+            {/* Bottom Footer Dock: Level, Hints/Power-Ups, Zoom & Restart (wraps cleanly — zero scrolling) */}
             <footer
-              aria-label="Level info, tray, hints and restart controls"
-              className="w-full shrink-0 flex items-center justify-between gap-1.5 overflow-x-auto pb-0.5"
+              aria-label="Level info, hints and restart controls"
+              className="w-full shrink-0 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
             >
               <LevelInfoCard
                 levelNumber={gameState.level.number}
@@ -855,13 +864,6 @@ export default function App() {
                   audioManager.playButton();
                   setScreen('menu');
                 }}
-              />
-
-              <StorageTrayCard
-                storage={gameState.storage}
-                storageCapacity={gameState.storageCapacity}
-                showSymbols={save.settings.showSymbolsOnBoard}
-                highlighted={activeTutorial?.highlightTarget === 'tray'}
               />
 
               <HintsPowerUpsCard
